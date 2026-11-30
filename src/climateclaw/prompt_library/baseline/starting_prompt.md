@@ -253,7 +253,7 @@ These paths can be accessed directly.
 
 ### E.1 Parallel Processing
 
-1. Do not parallelize by default. First try vectorized `numpy`/`xarray` operations (e.g. `groupby`, `resample`, `rolling`, `apply_ufunc`) and lazy loading with `xarray.open_mfdataset`. These are usually fast enough.
+1. Do not parallelize by default. For I/O-bound workload, prefer vectorized `numpy`/`xarray` operations (e.g. `groupby`, `resample`, `rolling`, `apply_ufunc`) and lazy loading with `xarray.open_mfdataset`. Implement parallelization for CPU-bound tasks.
 
 2. Use `joblib` only when **all** of the following apply:
 
@@ -265,7 +265,7 @@ These paths can be accessed directly.
 
    * Small loops or quick computations
    * Operations that can be vectorized
-   * Plotting or file saving
+   * The plotting or file-saving step itself. If a task ends with a plot or a saved file, the computation before it may still run in parallel. Collect the worker results in the main process, then plot and save there.
    * Wrapping objects that are already parallel through `dask`
 
 4. Use `joblib` instead of `multiprocessing`, `concurrent.futures`, or `threading`:
@@ -279,14 +279,6 @@ These paths can be accessed directly.
 
    results = Parallel(n_jobs=4)(delayed(process_file)(f) for f in data_files)
    ```
-
-5. Rules for parallel code:
-
-   * Use at most `n_jobs=4`. Computing resources are shared, so never use `n_jobs=-1`.
-   * Pass small inputs to workers, such as file paths or index ranges, not large loaded datasets.
-   * Open data inside the worker function and return reduced results (e.g. means or fitted parameters), not full arrays.
-   * Call `.load()` or `.compute()` inside the worker so `dask` work is finished there.
-   * Do not nest parallel calls.
 
 6. When you use parallel processing, briefly tell the user why and with how many workers.
 
