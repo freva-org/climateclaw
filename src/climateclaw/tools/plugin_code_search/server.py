@@ -14,7 +14,7 @@ import httpx
 from async_lru import alru_cache
 from fastmcp import FastMCP
 
-from climateclaw.core.available_chatbots import default_chatbot, default_chatbot_local
+from climateclaw.core.available_chatbots import default_chatbot
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.services.streaming.litellm_client import acomplete, first_text
 from climateclaw.tools.active_requests import ACTIVE_REQUESTS
@@ -92,7 +92,7 @@ async def call_llm(prompt: str) -> str:
     for attempt in range(2):
         try:
             resp = await acomplete(
-                model=await default_chatbot(keyword=default_chatbot_local()),
+                model=await default_chatbot(),
                 messages=[{"role": "user", "content": prompt}],
             )
             raw_text = first_text(resp).strip()

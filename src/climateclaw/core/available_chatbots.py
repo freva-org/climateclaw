@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 
 from climateclaw.core.settings import get_settings
@@ -31,9 +30,6 @@ CACHE_TTL_SECONDS = get_settings().MODEL_LIST_CACHE_SECONDS
 
 # Read once at import time; override via CLIMATECLAW_DEFAULT_MODEL.
 DEFAULT_MODEL = get_settings().DEFAULT_MODEL
-
-# Read once at import time; override via the CLIMATECLAW_DEFAULT_LOCAL_MODEL env variable.
-DEFAULT_LOCAL_MODEL = os.getenv("CLIMATECLAW_DEFAULT_LOCAL_MODEL") or "deepseek-v4.1"
 
 # (time fetched, models)
 _cache: tuple[float, list[str]] | None = None
@@ -81,15 +77,6 @@ async def default_chatbot(keyword: str | None = None) -> str:
             models,
         )
     return models[0]
-
-
-def default_chatbot_local() -> str:
-    """
-    Default local chatbot.
-
-    Set from ``CLIMATECLAW_DEFAULT_LOCAL_MODEL`` at import time (see ``DEFAULT_LOCAL_MODEL``).
-    """
-    return DEFAULT_LOCAL_MODEL
 
 
 # ──────────────────────────────────────────────────────────────────────────────
