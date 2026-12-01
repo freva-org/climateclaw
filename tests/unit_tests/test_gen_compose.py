@@ -215,37 +215,3 @@ def test_generate_haproxy_continues_without_remote_syslog(monkeypatch):
     assert "stats socket /var/run/haproxy.sock mode 660 level admin" in config
     assert "log tcp@" not in config
     assert "log udp@" not in config
-
-
-def test_add_litellm_syslog_logging_when_host_is_set(monkeypatch):
-    module = reload_gen_compose(monkeypatch)
-    services = {"litellm": {}, "litellm-2": {}, "climateclaw": {}}
-
-    module.add_litellm_syslog_logging(services)
-
-    expected_logging = {
-        "driver": "syslog",
-        "options": {
-            "syslog-address": "tcp://syslog.example:5514",
-            "tag": "litellm-${CLIMATECLAW_INSTANCE_NAME}",
-        },
-    }
-    assert services["litellm"]["logging"] == expected_logging
-    assert services["litellm-2"]["logging"] == {
-        "driver": "syslog",
-        "options": {
-            "syslog-address": "tcp://syslog.example:5514",
-            "tag": "litellm-2-${CLIMATECLAW_INSTANCE_NAME}",
-        },
-    }
-    assert "logging" not in services["climateclaw"]
-
-
-def test_add_litellm_syslog_logging_continues_without_host(monkeypatch):
-    module = reload_gen_compose(monkeypatch, host=None)
-    services = {"litellm": {}}
-
-    with pytest.warns(UserWarning, match="remote syslog disabled"):
-        module.add_litellm_syslog_logging(services)
-
-    assert "logging" not in services["litellm"]

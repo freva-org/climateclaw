@@ -57,28 +57,6 @@ def get_syslog_target() -> str | None:
     return f"{protocol}@{host}:{port}"
 
 
-def add_litellm_syslog_logging(services: dict) -> None:
-    if DEV_MODE:
-        return
-
-    parts = read_syslog_variables()
-    if not parts:
-        return None
-
-    protocol, host, port = parts
-    syslog_address = f"{protocol}://{host}:{port}"
-
-    for name, service in services.items():
-        if name == "litellm" or name.startswith("litellm-"):
-            service["logging"] = {
-                "driver": "syslog",
-                "options": {
-                    "syslog-address": syslog_address,
-                    "tag": f"{name}-${{CLIMATECLAW_INSTANCE_NAME}}",
-                },
-            }
-
-
 # NOTE: freva-dev and nextgems currently share deployment instance
 # so we mount both their preview paths together
 PREVIEW_MOUNTS = {
@@ -450,7 +428,6 @@ def main():
 
     # Update service dependencies on replicated services
     update_service_dependencies(new_services, replica_counts)
-    # add_litellm_syslog_logging(new_services)
 
     ### Add HAProxy service to compose
 
