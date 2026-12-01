@@ -4,6 +4,7 @@ import socket
 from contextvars import ContextVar
 from logging.handlers import RotatingFileHandler, SysLogHandler
 from pathlib import Path
+from socket import socket as Socket
 
 from climateclaw.core.settings import get_settings
 
@@ -51,6 +52,42 @@ def _syslog_socket_type(protocol: str) -> socket.SocketKind | None:
     if protocol == "udp":
         return socket.SOCK_DGRAM
     return None
+
+
+class LengthPrefixedSysLogHandler(SysLogHandler):
+    """SysLogHandler that sends each TCP record prefixed with its length in bytes.
+
+    SysLogHandler ends each TCP record with a NUL byte. Receivers that
+    split on newlines (rsyslog's default) then glue records together, hold them
+    until a newline arrives, truncate them at their size limit and split
+    messages that contain newlines. Sending "<length> <record>" instead lets the
+    receiver read exactly one record at a time. RFC 6587 calls this
+    "octet-counting"; rsyslog detects it automatically.
+    UDP records are sent as by the stdlib handler, without the NUL byte.
+    """
+
+    append_nul = False
+    socket: Socket  # set by SysLogHandler.createSocket(); missing from typeshed
+
+    def emit(self, record: logging.LogRecord) -> None:
+        if self.socktype != socket.SOCK_STREAM:
+            super().emit(record)
+            return
+
+        try:
+            msg = self.format(record)
+            if self.ident:
+                msg = self.ident + msg
+            prio = self.encodePriority(
+                self.facility, self.mapPriority(record.levelname)
+            )
+            payload = f"<{prio}>{msg}".encode()
+
+            if not self.socket:
+                self.createSocket()
+            self.socket.sendall(f"{len(payload)} ".encode() + payload)
+        except Exception:
+            self.handleError(record)
 
 
 class ContextFilter(logging.Filter):
@@ -115,7 +152,7 @@ def _ensure_base_logging() -> None:
                 return
 
             try:
-                syslog_handler = SysLogHandler(
+                syslog_handler = LengthPrefixedSysLogHandler(
                     address=(settings.SYSLOG_HOST, settings.SYSLOG_PORT),
                     facility=SysLogHandler.LOG_LOCAL0,
                     socktype=socket_type,
