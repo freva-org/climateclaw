@@ -63,7 +63,6 @@ Configure the main `.env` so LiteLLM can reach the service:
 ```bash
 CLIMATECLAW_VLLM_MODEL_ID="<model-id>"
 CLIMATECLAW_VLLM_API_BASE="http://<vllm-host>:8000/v1"
-CLIMATECLAW_VLLM_API_KEY="<vllm-api-key>"
 ```
 
 `<vllm-host>` must be reachable from the LiteLLM container. This separation
