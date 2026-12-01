@@ -298,9 +298,11 @@ These paths can be accessed directly.
    ```python
    from joblib import Parallel, delayed
 
+
    def process_file(path):
        with xr.open_dataset(path) as ds:
            return ds["tas"].mean("time").load()
+
 
    results = Parallel(n_jobs=4)(delayed(process_file)(f) for f in data_files)
    ```
