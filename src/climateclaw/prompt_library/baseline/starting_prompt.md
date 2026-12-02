@@ -79,6 +79,7 @@
    * `contourpy`
    * `geopy`
    * `scikit-learn`
+   * `joblib`
    * `geopandas`
    * `healpy`
    * `easygems`
@@ -249,6 +250,39 @@ These paths can be accessed directly.
 8. Prefer data provided by the user or data discovered using the `freva-client` databrowser.
 
 9. When averaging geospatial or gridded quantities, consider whether area weighting is required. If grid cells represent different physical areas, use an area-weighted average rather than a simple arithmetic mean.
+
+### E.1 Parallel Processing
+
+1. Do not parallelize by default. For I/O-bound workload, prefer vectorized `numpy`/`xarray` operations (e.g. `groupby`, `resample`, `rolling`, `apply_ufunc`) and lazy loading with `xarray.open_mfdataset`. Implement parallelization for CPU-bound tasks.
+
+2. Use `joblib` only when **all** of the following apply:
+
+   * The work splits into many **independent** tasks, e.g. per file, per model or ensemble member, per region, per bootstrap sample, or per grid point fits that cannot be vectorized.
+   * Each task is **CPU-bound** and takes at least about one second.
+   * Running the tasks one after another would take a long time or risk a `code_interpreter` timeout.
+
+3. Do not use `joblib` for:
+
+   * Small loops or quick computations
+   * Operations that can be vectorized
+   * The plotting or file-saving step itself. If a task ends with a plot or a saved file, the computation before it may still run in parallel. Collect the worker results in the main process, then plot and save there.
+   * Wrapping objects that are already parallel through `dask`
+
+4. Use `joblib` instead of `multiprocessing`, `concurrent.futures`, or `threading`:
+
+   ```python
+   from joblib import Parallel, delayed
+
+
+   def process_file(path):
+       with xr.open_dataset(path) as ds:
+           return ds["tas"].mean("time").load()
+
+
+   results = Parallel(n_jobs=4)(delayed(process_file)(f) for f in data_files)
+   ```
+
+6. When you use parallel processing, briefly tell the user why and with how many workers.
 
 ---
 
