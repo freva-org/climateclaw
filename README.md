@@ -9,7 +9,7 @@ The project integrates LiteLLM-native prompting, MongoDB-backed conversation sta
 - Streaming responses via LiteLLM/OpenAI-compatible SSE (`application/x-ndjson`) with code + image variants
 - Persistent conversation threads in MongoDB and JSONL files (`threads/`), plus per-user scratch space (`cache/`)
 - MCP manager that wires the backend to dedicated tool servers
-- Docker compose stack that includes LiteLLM, the backend, and both MCP servers
+- Docker compose stack with the backend and MCP servers; connects to an external LiteLLM proxy (the dev stack runs its own)
 - Comprehensive pytest suite covering auth, prompting, storage, litellm client helpers, and route matrices
 - Web-search MCP server for ICON model + DKRZ/HPC docs with cancellable OpenAI Web Search calls
 
@@ -30,7 +30,10 @@ Services that start:
 - `climateclaw`: FastAPI app (debugpy toggle via `DEBUG=true` for remote debugging session)
 - `code-server`: MCP server running the sandboxed Jupyter kernel and exposing `code_interpreter`
 - `web-search-server`: MCP server doing web search via OpenAI API and exposing `web_search`
-- `litellm`: LiteLLM proxy that reads `litellm_config.yaml`
+
+LiteLLM is not part of the production stack. The backend connects to an external
+LiteLLM proxy set by `CLIMATECLAW_LITE_LLM_ADDRESS`, authenticating with
+`CLIMATECLAW_LITE_LLM_API_KEY`; the containers must be able to reach it.
 
 Bind mounts expose `/work`, logs, threads, and shared `cache` to other Freva services.
 
@@ -58,7 +61,8 @@ The runner uses `--nv`, persists Apptainer, Hugging Face, and vLLM caches below
 `APPTAINER_BASE_DIR`, and supports additional vLLM options through
 `EXTRA_VLLM_ARGS`.
 
-Configure the main `.env` so LiteLLM can reach the service:
+For the dev stack, configure the main `.env` so its LiteLLM can reach the service
+(in production, the external LiteLLM proxy is configured to reach it instead):
 
 ```bash
 CLIMATECLAW_VLLM_MODEL_ID="<model-id>"
@@ -99,7 +103,7 @@ Create `.env` (used by FastAPI, Docker, and MCP servers). See `.env.example` for
 | `docker/` | Dockerfiles for base, climateclaw and MCP servers |
 | `scripts/` | Dev utilities (`dev_chat.py`, `dev_script.py`, `check_kernel_env.py`) |
 | `tests/` | Pytest suite covering auth, prompting, streaming, storage, and endpoints |
-| `litellm_config.yaml` | Source of truth for model catalog (consumed by `available_chatbots()`) |
+| `litellm_config.dev.yaml` | Model catalog of the dev LiteLLM proxy; in production the external proxy's `/v1/models` is used (via `available_chatbots()`) |
 
 Generated artifacts that persist across runs:
 
@@ -161,13 +165,13 @@ Generated artifacts that persist across runs:
 ## Scaling & HAProxy
 - **Prod scaling**: `./prod.sh up -d --build` generates `docker-compose.scaled.yml` + `haproxy.cfg` via `gen_compose.py`, then launches HAProxy in front of replicas.
 - **Dev scaling**: `./dev.sh --scale up -d` produces `docker-compose.dev.scaled.yml` and matching HAProxy config.
-- **Replica knobs**: set `CLIMATECLAW_BACKEND_REPLICAS`, `CLIMATECLAW_LITELLM_REPLICAS`, and `CLIMATECLAW_{RAG|CODE|WEB_SEARCH}_REPLICAS` (default 1). Only MCP servers listed in `CLIMATECLAW_AVAILABLE_MCP_SERVERS` are scaled.
-- **Sticky routing**: HAProxy pins backend and MCP tool traffic by `hdr(X-Freva-Thread-Id)`; LiteLLM stays round-robin.
-- **Ports**: HAProxy binds `CLIMATECLAW_TARGET_PORT` for the backend and `4000` for litellm; MCP frontends bind their configured ports (e.g., 8050/8051/8052) while container instances stay internal.
+- **Replica knobs**: set `CLIMATECLAW_BACKEND_REPLICAS` and `CLIMATECLAW_{RAG|CODE|WEB_SEARCH}_REPLICAS` (default 1). Only MCP servers listed in `CLIMATECLAW_AVAILABLE_MCP_SERVERS` are scaled. `CLIMATECLAW_LITELLM_REPLICAS` only applies when the compose file defines a `litellm` service (dev).
+- **Sticky routing**: HAProxy pins backend and MCP tool traffic by `hdr(X-Freva-Thread-Id)`; LiteLLM (dev) stays round-robin.
+- **Ports**: HAProxy binds `CLIMATECLAW_TARGET_PORT` for the backend, and `4000` for litellm in dev; MCP frontends bind their configured ports (e.g., 8050/8051/8052) while container instances stay internal.
 
 ## Troubleshooting
 - **Auth failures**: verify headers include both `Authorization` and `x-freva-rest-url`. Inspect FastAPI logs for the exact HTTP status.
-- **Missing models**: ensure `litellm_config.yaml` is readable and contains `model_name` keys. `available_chatbots()` aborts the process if it cannot find any entries.
+- **Missing models**: check that `CLIMATECLAW_LITE_LLM_ADDRESS` is reachable from the containers and that the proxy lists models for `CLIMATECLAW_LITE_LLM_API_KEY` (its `/v1/models`). Model requests fail with 502 if the proxy can't be reached and 503 if it lists no models.
 - **MCP issues**: backend logs warn but continue when tool discovery fails; LiteLLM will simply not emit tool calls. Use `settings.AVAILABLE_MCP_SERVERS` to enable/disable targets explicitly.
 - **File access**: Make sure `/work` is mounted read-only where expected.
 

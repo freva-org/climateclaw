@@ -171,6 +171,60 @@ def test_generated_compose_sets_project_env_and_code_server_mounts(
     ]
 
 
+@pytest.mark.parametrize("with_litellm", [True, False])
+def test_generated_compose_routes_litellm_only_when_defined(
+    tmp_path, monkeypatch, with_litellm
+):
+    services = {
+        "climateclaw": {
+            "image": "climateclaw",
+            "networks": ["climateclaw"],
+            **(
+                {"depends_on": {"litellm": {"condition": "service_healthy"}}}
+                if with_litellm
+                else {}
+            ),
+        },
+        "mongodb": {"image": "mongodb", "networks": ["climateclaw"]},
+    }
+    if with_litellm:
+        services["litellm"] = {"image": "litellm", "networks": ["climateclaw"]}
+
+    compose_path = tmp_path / "docker-compose.yml"
+    compose_path.write_text(
+        yaml.dump(
+            {"services": services, "networks": {"climateclaw": {"driver": "bridge"}}},
+            sort_keys=False,
+        )
+    )
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["gen_compose.py", str(compose_path)])
+    monkeypatch.delenv("CLIMATECLAW_PROJECT_NAME", raising=False)
+    monkeypatch.setenv("CLIMATECLAW_BACKEND_REPLICAS", "1")
+    monkeypatch.setenv("CLIMATECLAW_LITELLM_REPLICAS", "2")
+    monkeypatch.setenv("CLIMATECLAW_AVAILABLE_MCP_SERVERS", "")
+
+    gen_compose.main()
+
+    generated = yaml.safe_load((tmp_path / "docker-compose.scaled.yml").read_text())
+    haproxy = generated["services"]["haproxy"]
+    aliases = haproxy["networks"]["climateclaw"]["aliases"]
+    haproxy_cfg = (tmp_path / "haproxy.cfg").read_text()
+
+    if with_litellm:
+        assert {"litellm-1", "litellm-2"} <= set(generated["services"])
+        assert "litellm" in aliases
+        assert "backend be_litellm" in haproxy_cfg
+        assert set(generated["services"]["climateclaw-1"]["depends_on"]) == {
+            "litellm-1",
+            "litellm-2",
+        }
+    else:
+        assert not any(name.startswith("litellm") for name in generated["services"])
+        assert "litellm" not in aliases
+        assert "litellm" not in haproxy_cfg
+
+
 def test_get_syslog_target_accepts_tcp_and_udp(monkeypatch):
     module = reload_gen_compose(monkeypatch)
     assert module.get_syslog_target() == "tcp@syslog.example:5514"
@@ -215,37 +269,3 @@ def test_generate_haproxy_continues_without_remote_syslog(monkeypatch):
     assert "stats socket /var/run/haproxy.sock mode 660 level admin" in config
     assert "log tcp@" not in config
     assert "log udp@" not in config
-
-
-def test_add_litellm_syslog_logging_when_host_is_set(monkeypatch):
-    module = reload_gen_compose(monkeypatch)
-    services = {"litellm": {}, "litellm-2": {}, "climateclaw": {}}
-
-    module.add_litellm_syslog_logging(services)
-
-    expected_logging = {
-        "driver": "syslog",
-        "options": {
-            "syslog-address": "tcp://syslog.example:5514",
-            "tag": "litellm-${CLIMATECLAW_INSTANCE_NAME}",
-        },
-    }
-    assert services["litellm"]["logging"] == expected_logging
-    assert services["litellm-2"]["logging"] == {
-        "driver": "syslog",
-        "options": {
-            "syslog-address": "tcp://syslog.example:5514",
-            "tag": "litellm-2-${CLIMATECLAW_INSTANCE_NAME}",
-        },
-    }
-    assert "logging" not in services["climateclaw"]
-
-
-def test_add_litellm_syslog_logging_continues_without_host(monkeypatch):
-    module = reload_gen_compose(monkeypatch, host=None)
-    services = {"litellm": {}}
-
-    with pytest.warns(UserWarning, match="remote syslog disabled"):
-        module.add_litellm_syslog_logging(services)
-
-    assert "logging" not in services["litellm"]

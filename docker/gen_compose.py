@@ -57,28 +57,6 @@ def get_syslog_target() -> str | None:
     return f"{protocol}@{host}:{port}"
 
 
-def add_litellm_syslog_logging(services: dict) -> None:
-    if DEV_MODE:
-        return
-
-    parts = read_syslog_variables()
-    if not parts:
-        return None
-
-    protocol, host, port = parts
-    syslog_address = f"{protocol}://{host}:{port}"
-
-    for name, service in services.items():
-        if name == "litellm" or name.startswith("litellm-"):
-            service["logging"] = {
-                "driver": "syslog",
-                "options": {
-                    "syslog-address": syslog_address,
-                    "tag": f"{name}-${{CLIMATECLAW_INSTANCE_NAME}}",
-                },
-            }
-
-
 # NOTE: freva-dev and nextgems currently share deployment instance
 # so we mount both their preview paths together
 PREVIEW_MOUNTS = {
@@ -236,10 +214,12 @@ def service_instance_names(name, replicas, services):
     ]
 
 
-def haproxy_aliases(available_mcp_servers):
+def haproxy_aliases(available_mcp_servers, litellm_n):
+    # Only alias "litellm" when the compose file runs LiteLLM; otherwise the
+    # alias would shadow an external proxy with an empty HAProxy backend.
     return [
         "climateclaw",
-        "litellm",
+        *(["litellm"] if litellm_n else []),
         *available_mcp_servers,
     ]
 
@@ -331,12 +311,13 @@ def generate_haproxy(
         "    default_backend be_climateclaw\n"
     )
 
-    conf.append(
-        "frontend fe_litellm\n"
-        "    bind *:4000\n"
-        f"{request_id_rules}"
-        "    default_backend be_litellm\n"
-    )
+    if litellm_n:
+        conf.append(
+            "frontend fe_litellm\n"
+            "    bind *:4000\n"
+            f"{request_id_rules}"
+            "    default_backend be_litellm\n"
+        )
 
     for s in server_list:
         conf.append(
@@ -355,13 +336,14 @@ def generate_haproxy(
         )
     )
 
-    conf.append(
-        haproxy_backend(
-            "litellm",
-            4000,
-            service_instance_names("litellm", litellm_n, services),
+    if litellm_n:
+        conf.append(
+            haproxy_backend(
+                "litellm",
+                4000,
+                service_instance_names("litellm", litellm_n, services),
+            )
         )
-    )
 
     for s in server_list:
         conf.append(
@@ -394,7 +376,6 @@ def main():
     backend_port = os.environ.get("CLIMATECLAW_BACKEND_PORT", "8502")
     backend_target_port = os.environ.get("CLIMATECLAW_TARGET_PORT", "8502")
     backend_n = int(os.environ.get("CLIMATECLAW_BACKEND_REPLICAS", "1"))
-    litellm_n = int(os.environ.get("CLIMATECLAW_LITELLM_REPLICAS", "1"))
 
     available_mcp_servers = [
         s
@@ -420,9 +401,17 @@ def main():
 
     services = base["services"]
     new_services = {}
+
+    # LiteLLM runs here only in dev; prod uses an external proxy.
+    litellm_n = (
+        int(os.environ.get("CLIMATECLAW_LITELLM_REPLICAS", "1"))
+        if "litellm" in services
+        else 0
+    )
+
     replica_counts = {
         "climateclaw": backend_n,
-        "litellm": litellm_n,
+        **({"litellm": litellm_n} if litellm_n else {}),
         **mcp_replica_n,
     }
 
@@ -450,7 +439,6 @@ def main():
 
     # Update service dependencies on replicated services
     update_service_dependencies(new_services, replica_counts)
-    # add_litellm_syslog_logging(new_services)
 
     ### Add HAProxy service to compose
 
@@ -470,7 +458,7 @@ def main():
 
     haproxy_network = {
         network_name: {
-            "aliases": haproxy_aliases(available_mcp_servers),
+            "aliases": haproxy_aliases(available_mcp_servers, litellm_n),
         }
     }
 

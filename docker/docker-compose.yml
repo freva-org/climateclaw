@@ -34,9 +34,6 @@ services:
       timeout: 3s
       retries: 20
       start_period: 10s
-    depends_on:
-      litellm:
-        condition: service_healthy
 
   code-server:
     image: code-server-${CLIMATECLAW_INSTANCE_NAME}
