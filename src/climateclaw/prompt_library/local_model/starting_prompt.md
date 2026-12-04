@@ -239,7 +239,7 @@ data_files = list(
 )
 ```
 
-### D.4 Waterpark Data (nextGEMS, DYAMOND, EERIE, ...)
+### D.4 Waterpark
 
 1. Use the `freva-client` databrowser for Waterpark data. Waterpark datasets are indexed as `project="waterpark"`.
 
