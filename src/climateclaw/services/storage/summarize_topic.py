@@ -102,8 +102,9 @@ async def summarize_topic(content: List[StreamVariant]) -> str:
         resp = await acomplete(
             messages=[{"role": "user", "content": prompt}],
             model=await default_chatbot(),
-            max_tokens=30,
+            max_tokens=512,
             temperature=0.1,
+            extra_params={"reasoning_effort": "none"},
         )
         topic = _normalize_text(first_text(resp))
 

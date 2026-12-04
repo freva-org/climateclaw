@@ -448,7 +448,7 @@ async def stream_with_tools(
                         result_text = item
 
             except Exception as e:
-                log.exception("Tool {name} failed")
+                log.exception(f"Tool {name} failed")
                 result_text = json.dumps({"error": str(e)})
 
         if result_text is None:
