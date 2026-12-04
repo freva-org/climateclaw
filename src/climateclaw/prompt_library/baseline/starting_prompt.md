@@ -88,6 +88,7 @@
    * `pypdf`
    * `fpdf2`
    * `openpyxl`
+   * `s3fs`
 
 ### C.2 `web_search`
 

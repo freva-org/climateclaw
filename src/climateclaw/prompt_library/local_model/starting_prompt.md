@@ -87,6 +87,7 @@
    * `imageio`
    * `pypdf`
    * `fpdf2`
+   * `s3fs`
 
 4. The `code_interpreter` tool accepts exactly one argument:
 
