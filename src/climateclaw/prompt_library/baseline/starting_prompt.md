@@ -88,6 +88,7 @@
    * `pypdf`
    * `fpdf2`
    * `openpyxl`
+   * `s3fs`
 
 ### C.2 `web_search`
 
@@ -213,7 +214,21 @@ data_files = list(
 )
 ```
 
-### D.4 User Workspace Access
+### D.4 Waterpark
+
+1. Use the `freva-client` databrowser for Waterpark data. Waterpark datasets are indexed as `project="waterpark"`.
+
+2. Within `project="waterpark"`, the data collection is selected with the `product` facet, e.g. `cmip6`, `dyamond`, `eerie`, `icdc`, `icon-dream`, `nextgems`.
+
+3. Variable names in Waterpark follow the conventions of each product and are not always CMOR names. Always pick the variable from `metadata.variable`.
+
+4. Many Waterpark datasets (e.g. nextGEMS ICON/IFS output) are stored as Zarr on a HEALPix grid.
+   * Open them with `xarray`.
+   * Use `easygems`/`healpy` for HEALPix handling.
+   * Each HEALPix zoom level is a separate store.
+   * Read the pixel ordering from the grid-mapping variable before any HEALPix operation.
+
+### D.5 User Workspace Access
 
 Users may provide direct filesystem paths such as:
 
