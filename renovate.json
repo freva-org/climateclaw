@@ -3,5 +3,6 @@
   "extends": [
     "config:recommended"
   ],
-  "labels": ["renovate"]
+  "labels": ["renovate"],
+  "dependencyDashboardLabels": ["renovate"],
 }
