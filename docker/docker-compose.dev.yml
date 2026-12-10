@@ -229,7 +229,7 @@ services:
   freva-web:
     networks:
       - climateclaw
-    image: ghcr.io/freva-org/freva-web:2609.1.0
+    image: ghcr.io/freva-org/freva-web:v2612.0.2
     ports:
       - "8000:8000"
     container_name: freva-web
