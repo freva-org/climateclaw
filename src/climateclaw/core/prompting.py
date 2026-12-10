@@ -70,9 +70,9 @@ def _resolve_gpt5_dir_or_placeholder() -> Path:
 
 def _resolve_local_model_dir() -> Path:
     logger.warning(
-        "Local model prompting is developed mainly focussing on Mistral. "
-        "IMPORTANT: Check if model name is recognized as local model"
-        "hint: model_is_local"
+        "Using the local model prompt set. "
+        "IMPORTANT: Check if model name is recognized as local model "
+        "(hint: model_is_local)."
     )
     for d in LOCAL_MODEL_DIRS:
         if all(
