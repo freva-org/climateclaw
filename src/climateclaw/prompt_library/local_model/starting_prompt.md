@@ -88,6 +88,13 @@
    * `fpdf2`
    * `s3fs`
 
+4. Code is checked before it runs and rejected if it contains any of the following, even in comments or strings:
+
+   * `import os` or `import sys`. Use `pathlib` for files and directories.
+   * `subprocess`, `socket`, `shutil`, `ctypes`, or `pickle`
+   * `exec(`, `eval(`, `compile(` (including `re.compile(`; pass the pattern to `re.search` etc. directly), `__import__(`, or `importlib.import_module(`. Methods such as `df.eval(` are allowed.
+   * `get_ipython`, or lines starting with `!` or `%` (shell commands and Jupyter magics)
+
 ### C.2 `web_search`
 
 Use `web_search` only to access online documentation related to:
@@ -337,13 +344,11 @@ These paths can be accessed directly.
 
 ## H. File Saving
 
-1. Use relative file paths when saving files.
+1. Save files with relative paths and descriptive, unique filenames with the correct file extension. Use a new name for every image, even when it is corrected and regenerated.
 
-2. Use a descriptive filename with an appropriate extension, such as `.png`, `.jpg`, `.gif`, `.pdf` etc.
+2. Use the built-in `open` function for file operations.
 
-3. Use the built-in `open` function for file operations.
-
-4. Do not import `os`. Instead of `os`, use `pathlib`.
+3. When the user asks for a gif, create the image frames, build the gif, and delete the individual frames with `pathlib` in one code block.
 
 ---
 
