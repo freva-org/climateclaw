@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from climateclaw.core.available_chatbots import model_is_gpt_5, model_is_local
+from climateclaw.core.available_chatbots import model_is_gpt, model_is_gpt_5
 from climateclaw.services.streaming.openai_helpers import help_convert_sv_ccrm
 from climateclaw.services.streaming.stream_variants import parse_examples_jsonl
 
@@ -15,7 +15,8 @@ Prompt loading & assembly (non-streaming), single API for all models.
 
 What this module does
 ---------------------
-• Pick a prompt-set directory based on the model (GPT-5 falls back to baseline for now)
+• Pick a prompt-set directory based on the model: GPT models use baseline,
+every other model uses local_model
 • Load 3 prompt assets: starting_prompt.md, examples.jsonl, summary_prompt.md
 • Build OpenAI Chat messages in this order:
     1) System(starting_prompt)   [name="prompt"]
@@ -51,6 +52,7 @@ LOCAL_MODEL_DIRS = [
 
 
 def _resolve_baseline_dir() -> Path:
+    logger.info("Using the baseline prompt set.")
     for d in BASELINE_DIRS:
         if all(
             (d / name).is_file() for name in (STARTING_TXT, SUMMARY_TXT, EXAMPLES_JL)
@@ -69,11 +71,7 @@ def _resolve_gpt5_dir_or_placeholder() -> Path:
 
 
 def _resolve_local_model_dir() -> Path:
-    logger.warning(
-        "Using the local model prompt set. "
-        "IMPORTANT: Check if model name is recognized as local model "
-        "(hint: model_is_local)."
-    )
+    logger.info("Using the local model prompt set.")
     for d in LOCAL_MODEL_DIRS:
         if all(
             (d / name).is_file()
@@ -91,9 +89,9 @@ def _resolve_local_model_dir() -> Path:
 def _pick_prompt_dir(model: str) -> Path:
     if model_is_gpt_5(model):
         return _resolve_gpt5_dir_or_placeholder()
-    elif model_is_local(model):
-        return _resolve_local_model_dir()
-    return _resolve_baseline_dir()
+    elif model_is_gpt(model):
+        return _resolve_baseline_dir()
+    return _resolve_local_model_dir()
 
 
 def _read_text(path: Path) -> str:

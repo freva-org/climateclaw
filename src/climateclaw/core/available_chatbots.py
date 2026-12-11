@@ -18,6 +18,7 @@ Behavior:
   the keyword defaults to CLIMATECLAW_DEFAULT_MODEL
 
 - model_is_reasoning: names starting with 'o3', 'o4', or 'gpt-5'
+- model_is_gpt:      names starting with 'gpt-'
 - model_is_gpt_5:    names starting with 'gpt-5'
 - model_supports_images: names starting with 'gpt-4o', 'gpt-5', or 'gpt-4.1'
 - model_ends_on_no_choice: names starting with 'qwen2_5'
@@ -91,6 +92,13 @@ def model_is_reasoning(model: str) -> bool:
     return model.startswith(("o3", "o4", "gpt-5"))
 
 
+def model_is_gpt(model: str) -> bool:
+    """
+    True for names starting with 'gpt-'.
+    """
+    return model.startswith("gpt-")
+
+
 def model_is_gpt_5(model: str) -> bool:
     """
     True for names starting with 'gpt-5'.
@@ -132,6 +140,7 @@ def refresh_cache() -> None:
 __all__ = [
     "available_chatbots",
     "default_chatbot",
+    "model_is_gpt",
     "model_is_gpt_5",
     "model_is_local",
     "model_is_reasoning",
