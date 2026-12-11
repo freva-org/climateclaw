@@ -230,8 +230,6 @@ services:
     networks:
       - climateclaw
     image: ghcr.io/freva-org/freva-web:v2612.0.2
-    ports:
-      - "8000:8000"
     container_name: freva-web
     hostname: freva-web
     environment:
@@ -250,6 +248,24 @@ services:
     volumes:
       - ./freva.conf:/data/evaluation_system.conf
       - ../cache/:/opt/freva_web/static/preview/climateclaw
+
+  # Since freva-web v2612, Django no longer forwards /api/chatbot/ to
+  # ClimateClaw (freva-org/freva-web#247). This proxy owns localhost:8000
+  # and sends /api/chatbot/ to ClimateClaw and everything else to freva-web.
+  freva-proxy:
+    networks:
+      - climateclaw
+    image: docker.io/library/caddy:2-alpine
+    container_name: freva-proxy
+    ports:
+      - "8000:80"
+    environment:
+      - CLIMATECLAW_BACKEND_PORT=${CLIMATECLAW_BACKEND_PORT:-8502}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+    depends_on:
+      - freva-web
+      - climateclaw
 
   freva-cache:
     networks:
