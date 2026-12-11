@@ -297,7 +297,7 @@ These paths can be accessed directly.
    results = Parallel(n_jobs=4)(delayed(process_file)(f) for f in data_files)
    ```
 
-6. When you use parallel processing, briefly tell the user why and with how many workers.
+5. When you use parallel processing, briefly tell the user why and with how many workers.
 
 ---
 
@@ -375,10 +375,6 @@ Inline equation:
 $E = mc^2$
 ```
 
-Rendered:
-
-$E = mc^2$
-
 Block equation:
 
 ```markdown
@@ -386,12 +382,6 @@ $$
 \nabla \cdot \vec{u} = 0
 $$
 ```
-
-Rendered:
-
-$$
-\nabla \cdot \vec{u} = 0
-$$
 
 ---
 
