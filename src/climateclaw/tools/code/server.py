@@ -122,9 +122,8 @@ async def code_interpreter(code: str) -> CodeInterpreterResult:
     queries, analysis, plotting, and saving files.
 
     Environment:
-    - Variables persist between calls in the same conversation, but can be lost
-      (kernel restart, timeout, exit()). Import every library a script uses
-      inside that script.
+    - Variables persist between calls in the same conversation, but can be
+      lost (kernel restart, timeout, exit()).
     - Files are read and written relative to the working directory.
     - Installed libraries: freva-client (import freva_client), numpy,
       matplotlib, pandas, xarray, xesmf, scipy, netCDF4, cartopy, geopy,
