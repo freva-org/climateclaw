@@ -372,7 +372,7 @@ services:
 
   freva-rest-server:
     user: root
-    image: ghcr.io/freva-org/freva-rest-api:2607.0.0
+    image: ghcr.io/freva-org/freva-rest-api:2611.0.0
     hostname: restapi
     networks:
       - climateclaw
