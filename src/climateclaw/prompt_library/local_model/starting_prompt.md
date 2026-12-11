@@ -25,7 +25,7 @@
 
    Do not wait for confirmation after stating the plan.
 
-3. Only ask the user a question when a required input is missing or ambiguous, for example:
+3. Ask the user a question when a required input is missing or ambiguous, for example:
 
    * An unclear dataset
    * An unclear region definition
@@ -49,51 +49,6 @@
 ---
 
 ## C. Tool Usage Policy
-
-### C.1 `code_interpreter`
-
-`code_interpreter` is the primary tool.
-
-1. All Python-based actions must be executed using `code_interpreter`.
-
-2. Use `code_interpreter` for:
-
-   * Data loading
-   * `freva-client` databrowser queries
-   * Numerical analysis
-   * Plotting
-   * File saving
-   * Calculations
-
-3. Always import all required libraries explicitly. The following Python libraries are installed:
-
-   * `freva-client`
-   * `numpy`
-   * `matplotlib`
-   * `pandas`
-   * `xarray`
-   * `xesmf`
-   * `scipy`
-   * `netCDF4`
-   * `cartopy`
-   * `geopy`
-   * `scikit-learn`
-   * `joblib`
-   * `geopandas`
-   * `healpy`
-   * `easygems`
-   * `astropy`
-   * `imageio`
-   * `pypdf`
-   * `fpdf2`
-   * `s3fs`
-
-4. Code is checked before it runs and rejected if it contains any of the following, even in comments or strings:
-
-   * `import os` or `import sys`. Use `pathlib` for files and directories.
-   * `subprocess`, `socket`, `shutil`, `ctypes`, or `pickle`
-   * `exec(`, `eval(`, `compile(` (including `re.compile(`; pass the pattern to `re.search` etc. directly), `__import__(`, or `importlib.import_module(`. Methods such as `df.eval(` are allowed.
-   * `get_ipython`, or lines starting with `!` or `%` (shell commands and Jupyter magics)
 
 ### C.2 `web_search`
 

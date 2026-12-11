@@ -115,8 +115,31 @@ def _run_code_request(
 @mcp.tool()
 async def code_interpreter(code: str) -> CodeInterpreterResult:
     """
-    Execute Python in a Jupyter-like IPython Kernel.
-    Returns a structured dict with all outputs (stdout, stderr, result_rep, display_data, error)
+    Run a complete Python script in an IPython kernel and return its outputs
+    (stdout, stderr, result_rep, display_data, error).
+
+    Use this tool for all Python execution: data loading, freva-client
+    queries, analysis, plotting, and saving files.
+
+    Environment:
+    - Variables persist between calls in the same conversation, but can be lost
+      (kernel restart, timeout, exit()). Import every library a script uses
+      inside that script.
+    - Files are read and written relative to the working directory.
+    - Installed libraries: freva-client (import freva_client), numpy,
+      matplotlib, pandas, xarray, xesmf, scipy, netCDF4, cartopy, geopy,
+      scikit-learn (import sklearn), joblib, geopandas, healpy, easygems,
+      astropy, imageio, pypdf, fpdf2 (import fpdf), s3fs.
+
+    Code is checked before it runs and rejected if it contains any of the
+    following, even in comments or strings:
+    - `import os` or `import sys`. Use `pathlib` for files and directories.
+    - `subprocess`, `socket`, `shutil`, `ctypes`, or `pickle`
+    - `exec(`, `eval(`, `compile(` (including `re.compile(`; pass the pattern
+      to `re.search` etc. directly), `__import__(`, or
+      `importlib.import_module(`. Methods such as `df.eval(` are allowed.
+    - `get_ipython`, or lines starting with `!` or `%` (shell commands and
+      Jupyter magics)
     """
     working_dir = get_cwd() or os.getcwd()
     os.makedirs(working_dir, exist_ok=True)
