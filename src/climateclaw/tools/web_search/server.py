@@ -50,11 +50,25 @@ app = make_header_gate(
 @mcp.tool()
 async def web_search(query: str) -> GenericToolResult:
     """
-    Calls a web-search agent to access DKRZ/HPC and ICON model documentation website.
+    Search the web and return the relevant information with inline citations
+    to the source URLs.
+
+    The search prioritizes official documentation (DKRZ and HPC
+    infrastructure, Levante, Slurm job submission, the ICON model, EasyGems)
+    and falls back to the broader public web when that is not enough.
+
+    Use it for questions about these topics, or when an answer needs an
+    up-to-date or authoritative source. It is not needed for general climate
+    science explanations.
+
+    The search agent only sees the query, not the conversation. Write a
+    self-contained query that includes the relevant details, such as the
+    system, software version, or error message.
+
+    When answering with its results, keep the inline citations with URLs.
+
     Args:
-        query (str): The user's (or LLMs) query.
-    Returns:
-        str: Relevant context extracted from web-page.
+        query: A self-contained search query.
     """
     sid, rid = current_ids()
 
