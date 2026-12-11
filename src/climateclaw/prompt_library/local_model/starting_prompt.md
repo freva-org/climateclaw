@@ -76,7 +76,6 @@
    * `scipy`
    * `netCDF4`
    * `cartopy`
-   * `contourpy`
    * `geopy`
    * `scikit-learn`
    * `joblib`

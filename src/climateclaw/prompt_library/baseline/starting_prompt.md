@@ -76,7 +76,6 @@
    * `scipy`
    * `netCDF4`
    * `cartopy`
-   * `contourpy`
    * `geopy`
    * `scikit-learn`
    * `joblib`
@@ -87,7 +86,6 @@
    * `imageio`
    * `pypdf`
    * `fpdf2`
-   * `openpyxl`
    * `s3fs`
 
 ### C.2 `web_search`
