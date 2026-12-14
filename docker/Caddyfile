@@ -17,10 +17,15 @@
 	}
 
 	handle /api/chatbot/* {
+		# Stands in for freva-web, which is to send X-Request-Id on every
+		# request but does not yet. Only set when absent, so a client's own
+		# ID passes through unchanged.
+		@noRequestId not header X-Request-Id *
+		request_header @noRequestId X-Request-Id {http.request.uuid}
+
 		reverse_proxy climateclaw:{$CLIMATECLAW_BACKEND_PORT:8502} {
 			header_up X-Freva-Rest-URL http://restapi:7777
 			header_up X-Freva-Config-Path /data/evaluation_system.conf
-			header_up X-Request-Id {http.request.uuid}
 			# Stream tokens as they arrive.
 			flush_interval -1
 			transport http {
