@@ -13,7 +13,14 @@
 :80 {
 	# Only fires when an upstream is unreachable, e.g. while a service restarts.
 	handle_errors 502 503 504 {
-		respond "{err.status_code}: this service is starting or restarting. Try again in a moment." 503
+		handle /api/chatbot/* {
+			header Content-Type application/json
+			respond `{"detail":"Chatbot service is unavailable. Try again shortly."}` 503
+		}
+
+		handle {
+			respond "Service temporarily unavailable." 503
+		}
 	}
 
 	handle /api/chatbot/* {
