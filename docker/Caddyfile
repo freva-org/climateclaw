@@ -19,7 +19,7 @@
 		}
 
 		handle {
-			respond "Service temporarily unavailable." 503
+			respond `{"detail":"Service temporarily unavailable."}` 503
 		}
 	}
 
