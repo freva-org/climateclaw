@@ -265,7 +265,6 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
     depends_on:
       - freva-web
-      - climateclaw
 
   freva-cache:
     networks:
