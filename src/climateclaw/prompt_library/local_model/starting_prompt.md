@@ -267,7 +267,7 @@ These paths can be accessed directly.
 
 2. When data loading or combination fails because of dimensions, coordinates, or metadata, inspect the retrieved files and their structure individually, adapt the loading strategy, and retry before asking the user how to proceed.
 
-3. When `code_interpreter` times out, treat the issue as a possible HPC or Slurm-related problem and call `web_search` next.
+3. When `code_interpreter` times out, the computation is likely too heavy for an interactive session. Suggest running it as a Slurm batch job on Levante, and help the user write both the Python script and the job script. If `web_search` is available, use it to look up Levante's current Slurm settings (partitions, accounts, time and memory limits).
 
 ---
 
