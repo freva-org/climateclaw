@@ -305,4 +305,4 @@ $$
 
 ## Examples
 
-The following messages are example conversations. They are not part of the conversation with the user.
+The following messages are example conversations.
