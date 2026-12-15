@@ -90,7 +90,10 @@ SAFETY_RULES = [
     (
         "jupyter_magic_or_shell",
         "Jupyter magic (%) or shell escape (!) line detected.",
-        re.compile(r"(?m)^\s*[!%]"),
+        # Line magic `%name`, cell magic `%%name`, or shell escape `!cmd`.
+        # `%` followed by a space/paren and `!=` are Python operators on a
+        # continuation line, e.g. `% (a, b)` after a format string.
+        re.compile(r"(?m)^\s*(?:%{1,2}[A-Za-z_]|!(?!=))"),
     ),
 ]
 
