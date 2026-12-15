@@ -277,7 +277,7 @@ These paths can be accessed directly.
 
 2. Use the built-in `open` function for file operations.
 
-3. When the user asks for a gif, create the image frames, build the gif, and delete the individual frames with `pathlib` in one code block.
+3. When the user asks for a GIF, do everything in a single `code_interpreter` call: create the frames, build the GIF, and delete the frames with `pathlib`. Every file created in a call, including files in subdirectories, is shown to the user when the call ends, and images are also sent to you. Frames left over from a separate call therefore appear as many extra images.
 
 ---
 
