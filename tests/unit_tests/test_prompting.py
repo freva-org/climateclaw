@@ -52,3 +52,52 @@ def test_other_models_use_local_model(prompt_sets, model):
     msgs = P.get_entire_prompt(user_id="u", thread_id="t", model=model)
 
     assert msgs[0]["content"] == "LOCAL"
+
+
+def test_prompt_set_without_summary_ends_with_examples(prompt_sets):
+    (P.LOCAL_MODEL_DIRS[0] / "summary_prompt.md").unlink()
+
+    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+
+    assert msgs[0]["content"] == "LOCAL"
+    assert [m["role"] for m in msgs[1:]] == ["user", "assistant"]
+
+
+def test_prompt_set_with_only_starting_prompt(prompt_sets):
+    local = P.LOCAL_MODEL_DIRS[0]
+    (local / "summary_prompt.md").unlink()
+    (local / "examples.jsonl").unlink()
+
+    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+
+    assert msgs == [{"role": "system", "content": "LOCAL"}]
+
+
+def test_prompt_set_without_starting_prompt_fails(prompt_sets):
+    (P.LOCAL_MODEL_DIRS[0] / "starting_prompt.md").unlink()
+
+    with pytest.raises(FileNotFoundError):
+        P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+
+
+# The real prompt sets. Optional files are skipped silently by the loader, so
+# a misnamed or missing file would only show up as a shorter prompt. These
+# tests make that visible.
+@pytest.mark.parametrize(
+    ("prompt_dir", "expected_files"),
+    [
+        (
+            P.PACKAGE_DIR / "prompt_library" / "baseline",
+            {"starting_prompt.md", "examples.jsonl", "summary_prompt.md"},
+        ),
+        (
+            P.PACKAGE_DIR / "prompt_library" / "local_model",
+            {"starting_prompt.md", "examples.jsonl"},
+        ),
+    ],
+    ids=["baseline", "local_model"],
+)
+def test_real_prompt_sets_contain_expected_files(prompt_dir, expected_files):
+    present = {p.name for p in prompt_dir.iterdir() if p.is_file()}
+
+    assert expected_files <= present

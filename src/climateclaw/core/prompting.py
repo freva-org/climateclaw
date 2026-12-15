@@ -16,8 +16,9 @@ Prompt loading & assembly (non-streaming), single API for all models.
 What this module does
 ---------------------
 • Pick a prompt-set directory based on the model: GPT models use baseline,
-every other model uses local_model
-• Load 3 prompt assets: starting_prompt.md, examples.jsonl, summary_prompt.md
+  every other model uses local_model
+• Load the prompt assets: starting_prompt.md (required), examples.jsonl and
+  summary_prompt.md (each used only if the file exists)
 • Build OpenAI Chat messages in this order:
     1) System(starting_prompt)   [name="prompt"]
     2) Example conversation messages (from examples.jsonl via StreamVariants)
@@ -54,9 +55,8 @@ LOCAL_MODEL_DIRS = [
 def _resolve_baseline_dir() -> Path:
     logger.info("Using the baseline prompt set.")
     for d in BASELINE_DIRS:
-        if all(
-            (d / name).is_file() for name in (STARTING_TXT, SUMMARY_TXT, EXAMPLES_JL)
-        ):
+        # Only the starting prompt is required; see _load_prompts.
+        if (d / STARTING_TXT).is_file():
             return d
     tried = [str(d.resolve()) for d in BASELINE_DIRS]
     raise FileNotFoundError(f"Baseline prompt set not found. Tried: {tried}")
@@ -73,14 +73,8 @@ def _resolve_gpt5_dir_or_placeholder() -> Path:
 def _resolve_local_model_dir() -> Path:
     logger.info("Using the local model prompt set.")
     for d in LOCAL_MODEL_DIRS:
-        if all(
-            (d / name).is_file()
-            for name in (
-                STARTING_TXT,
-                SUMMARY_TXT,
-            )
-        ):
-            # Examples may be adjusted and added to dir later
+        # Only the starting prompt is required; see _load_prompts.
+        if (d / STARTING_TXT).is_file():
             return d
     tried = [str(d.resolve()) for d in LOCAL_MODEL_DIRS]
     raise FileNotFoundError(f"Local model prompt set not found. Tried: {tried}")
@@ -105,18 +99,32 @@ def _load_prompts(
     """
     Load raw prompt assets for the given model.
 
+    The starting prompt is required. The summary prompt and the examples are
+    optional: each is used only if its file exists in the prompt set.
+
     Returns:
         {
           "starting": str,          # file contents
-          "summary": str,           # file contents
+          "summary": str,           # file contents, "" if the file is missing
           "examples_path": str      # absolute path to examples.jsonl
         }
     """
     prompt_dir = _pick_prompt_dir(model)
     starting = _read_text(prompt_dir / STARTING_TXT)
-    summary = _read_text(prompt_dir / SUMMARY_TXT)
+    summary_path = prompt_dir / SUMMARY_TXT
+    summary = _read_text(summary_path) if summary_path.is_file() else ""
     examples_path = str((prompt_dir / EXAMPLES_JL).resolve())
-    logger.debug("Loaded prompts for model='%s' from %s", model, prompt_dir)
+    loaded = [
+        name
+        for name in (STARTING_TXT, EXAMPLES_JL, SUMMARY_TXT)
+        if (prompt_dir / name).is_file()
+    ]
+    logger.info(
+        "Loaded prompt set for model='%s' from %s: %s",
+        model,
+        prompt_dir,
+        ", ".join(loaded),
+    )
     return {"starting": starting, "summary": summary, "examples_path": examples_path}
 
 
@@ -142,12 +150,14 @@ def get_entire_prompt(user_id: str, thread_id: str, model: str) -> list[dict[str
     """
     Build the full, ordered message list for a completion request (non-streaming).
     Order: [ System(starting), *examples, System(summary) ]
+    The summary message is left out when the prompt set has no summary prompt.
     """
     assets = _load_prompts(model)
     messages: list[dict[str, Any]] = []
     messages.append(_as_system_message(assets["starting"]))
     messages.extend(_load_examples_as_messages(assets["examples_path"]))
-    messages.append(_as_system_message(assets["summary"]))
+    if assets["summary"].strip():
+        messages.append(_as_system_message(assets["summary"]))
 
     # Optional: mark placeholder when model is GPT-5 (useful for debugging)
     if model_is_gpt_5(model):
