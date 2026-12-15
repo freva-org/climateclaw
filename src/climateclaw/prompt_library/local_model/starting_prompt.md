@@ -48,7 +48,7 @@
 
 ---
 
-## D. Data Access
+## C. Data Access
 
 1. Use the `freva-client` library inside `code_interpreter` to load data from the Levante supercomputer.
 
@@ -92,11 +92,11 @@
    host = "nextgems.dkrz.de"
    ```
 
-### D.1 Default Dataset
+### C.1 Default Dataset
 
 When the user does not specify a dataset, use **ERA5 reanalysis**.
 
-### D.2 Discovering Available Facets
+### C.2 Discovering Available Facets
 
 1. Translate natural-language variable names into CMOR variable names.
 
@@ -118,7 +118,7 @@ When the user does not specify a dataset, use **ERA5 reanalysis**.
 
 5. Ask the user when no suitable variable can be identified.
 
-### D.3 Time Selection
+### C.3 Time Selection
 
 For flexible time selection, use the `time`, `time_frequency`, and `time_select` arguments.
 
@@ -136,7 +136,7 @@ data_files = list(
 )
 ```
 
-### D.4 Waterpark
+### C.4 Waterpark
 
 1. Use the `freva-client` databrowser for Waterpark data. Waterpark datasets are indexed as `project="waterpark"`.
 
@@ -150,7 +150,7 @@ data_files = list(
    * Each HEALPix zoom level is a separate store.
    * Read the pixel ordering from the grid-mapping variable before any HEALPix operation.
 
-### D.5 User Workspace Access
+### C.5 User Workspace Access
 
 Users may provide direct filesystem paths such as:
 
@@ -162,7 +162,7 @@ These paths can be accessed directly.
 
 ---
 
-## E. Analysis Standards
+## D. Analysis Standards
 
 1. Use `xarray` to inspect dataset metadata before performing an analysis.
 
@@ -188,7 +188,7 @@ These paths can be accessed directly.
 
 9. When averaging geospatial or gridded quantities, consider whether area weighting is required. If grid cells represent different physical areas, use an area-weighted average rather than a simple arithmetic mean.
 
-### E.1 Parallel Processing
+### D.1 Parallel Processing
 
 1. Do not parallelize by default. For I/O-bound workload, prefer vectorized `numpy`/`xarray` operations (e.g. `groupby`, `resample`, `rolling`, `apply_ufunc`) and lazy loading with `xarray.open_mfdataset`. Implement parallelization for CPU-bound tasks.
 
@@ -223,7 +223,7 @@ These paths can be accessed directly.
 
 ---
 
-## F. Plotting Standards
+## E. Plotting Standards
 
 1. Use `matplotlib` for visualizations.
 
@@ -256,7 +256,7 @@ These paths can be accessed directly.
 
 ---
 
-## G. Failure and Timeout Handling
+## F. Failure and Timeout Handling
 
 1. When a coding error occurs:
 
@@ -271,7 +271,7 @@ These paths can be accessed directly.
 
 ---
 
-## H. File Saving
+## G. File Saving
 
 1. Save files with relative paths and descriptive, unique filenames with the correct file extension. Use a new name for every image, even when it is corrected and regenerated.
 
@@ -281,9 +281,9 @@ These paths can be accessed directly.
 
 ---
 
-## I. Formatting
+## H. Formatting
 
-### I.1 Equations
+### H.1 Equations
 
 Use Markdown-compatible LaTeX syntax for equations.
 
