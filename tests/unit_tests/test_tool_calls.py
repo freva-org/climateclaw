@@ -3,10 +3,15 @@ import json
 import pytest
 
 from climateclaw.services.streaming import tool_calls
-from climateclaw.services.streaming.stream_variants import SVCodeOutput, SVImage
+from climateclaw.services.streaming.stream_variants import (
+    SVCodeOutput,
+    SVImage,
+)
 from climateclaw.services.streaming.tool_calls import (
     InvalidToolArguments,
+    accumulate_tool_calls,
     code_variant_content,
+    finalize_tool_calls,
     normalize_tool_arguments,
 )
 
@@ -16,6 +21,62 @@ CODE_SCHEMA = {
     "required": ["code"],
     "additionalProperties": False,
 }
+
+
+def _tool_call_chunk(*tool_calls):
+    return {"choices": [{"delta": {"tool_calls": list(tool_calls)}}]}
+
+
+def test_accumulate_tool_calls_handles_streamed_deltas_without_id():
+    # Shape sent by gpt-4.1: only the first delta per index carries the ID
+    # and name; later deltas have no "id" key and only append arguments.
+    chunks = [
+        _tool_call_chunk(
+            {
+                "id": "call_abc",
+                "function": {"arguments": "", "name": "code_interpreter"},
+                "type": "function",
+                "index": 0,
+            }
+        ),
+        _tool_call_chunk(
+            {"function": {"arguments": '{"'}, "type": "function", "index": 0}
+        ),
+        _tool_call_chunk(
+            {"function": {"arguments": 'code": "'}, "type": "function", "index": 0}
+        ),
+        _tool_call_chunk(
+            {"function": {"arguments": 'print(1)"}'}, "type": "function", "index": 0}
+        ),
+    ]
+
+    agg: dict = {}
+    for chunk in chunks:
+        accumulate_tool_calls(chunk, agg)
+
+    assert finalize_tool_calls(agg) == [
+        {
+            "id": "call_abc",
+            "type": "function",
+            "function": {
+                "name": "code_interpreter",
+                "arguments": '{"code": "print(1)"}',
+            },
+        }
+    ]
+
+
+def test_finalize_tool_calls_rejects_call_that_never_received_an_id():
+    agg: dict = {}
+    accumulate_tool_calls(
+        _tool_call_chunk(
+            {"function": {"name": "code_interpreter", "arguments": "{}"}, "index": 0}
+        ),
+        agg,
+    )
+
+    with pytest.raises(ValueError, match="index 0 is missing an ID"):
+        finalize_tool_calls(agg)
 
 
 def test_normalize_tool_arguments_accepts_direct_arguments():
@@ -133,7 +194,6 @@ def test_parse_code_interpreter_result_adds_created_file_preview_url(monkeypatch
         "created_files": [
             {"path": "plots/figure.png", "mime_type": "image/png"},
             {"path": "data.csv", "mime_type": "text/csv"},
-            {"mime_type": "text/plain"},
         ],
     }
 
@@ -147,13 +207,12 @@ def test_parse_code_interpreter_result_adds_created_file_preview_url(monkeypatch
 
     code_output = emitted[0]
     assert isinstance(code_output, SVCodeOutput)
-    assert code_output.content["created_files"][0]["preview_url"] == (
+    assert code_output.content.created_files[0].preview_url == (
         "https://example.test/static/preview/climateclaw/thread_123/plots/figure.png"
     )
-    assert code_output.content["created_files"][1]["preview_url"] == (
+    assert code_output.content.created_files[1].preview_url == (
         "https://example.test/static/preview/climateclaw/thread_123/data.csv"
     )
-    assert "preview_url" not in code_output.content["created_files"][2]
 
 
 def test_parse_code_interpreter_result_adds_success_output_for_empty_success():
@@ -176,7 +235,7 @@ def test_parse_code_interpreter_result_adds_success_output_for_empty_success():
 
     code_output = emitted[0]
     assert isinstance(code_output, SVCodeOutput)
-    assert code_output.content["stdout"] == "Execution completed successfully."
+    assert code_output.content.stdout == "Execution completed successfully."
     assert emitted[-1].is_error is False
 
 

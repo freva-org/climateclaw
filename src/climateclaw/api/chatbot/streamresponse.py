@@ -5,15 +5,12 @@ import json
 import time
 from collections.abc import Generator
 
+import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
-from climateclaw.core.available_chatbots import (
-    available_chatbots,
-    default_chatbot,
-    default_chatbot_local,
-)
+from climateclaw.core.available_chatbots import available_chatbots, default_chatbot
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.core.prompting import get_entire_prompt
 from climateclaw.services.service_factory import (
@@ -124,8 +121,11 @@ async def streamresponse(
             - If the thread id is missing or empty.
             - If the user input is missing or empty.
             - If the specified chatbot model is not found in the available chatbots.
+        HTTPException (502):
+            - If LiteLLM can't be reached or rejects the request.
         HTTPException (503):
             - If the storage backend (e.g., MongoDB) connection fails.
+            - If LiteLLM lists no models.
         HTTPException (500):
             - If stream preparation fails or an internal server error occurs
               before streaming begins.
@@ -150,12 +150,27 @@ async def streamresponse(
             detail="Input not found. Please provide a non-empty input in the query parameters, of type String.",
         )
 
-    if chatbot == "local":
-        model_name = default_chatbot_local()
-    else:
-        model_name = chatbot or default_chatbot()
+    try:
+        available = await available_chatbots()
+    except httpx.HTTPError as e:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Could not get the available chatbots from LiteLLM: {e}",
+        ) from e
+    except ValueError as e:
+        raise HTTPException(
+            status_code=503,
+            detail=f"No chatbots available: {e}",
+        ) from e
 
-    available = available_chatbots()
+    if chatbot == "local":
+        # Deprecated: "local" used to select a separate local default model.
+        logger.warning(
+            'chatbot="local" is deprecated; using the default chatbot instead.'
+        )
+        chatbot = None
+    model_name = chatbot or (await default_chatbot())
+
     if model_name not in available:
         raise HTTPException(
             status_code=422,

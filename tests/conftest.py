@@ -46,6 +46,34 @@ def client(app):
     return httpx.AsyncClient(transport=transport, base_url="http://test")
 
 
+# What a LiteLLM proxy with litellm_config.yaml lists.
+FAKE_LITELLM_MODELS = [
+    "gpt-4.1",
+    "gpt-5.6-luna",
+    "gpt-5.6-sol",
+    "gpt-4.1-mini",
+    "deepseek-v4.1",
+]
+
+
+@pytest.fixture(autouse=True)
+def _fake_litellm_models(request, monkeypatch):
+    """Serve the chatbot list without a LiteLLM proxy, except in integration tests."""
+    from climateclaw.core import available_chatbots
+
+    if request.node.get_closest_marker("integration"):
+        yield
+        return
+
+    async def list_models() -> list[str]:
+        return list(FAKE_LITELLM_MODELS)
+
+    monkeypatch.setattr(available_chatbots, "list_models", list_models)
+    available_chatbots.refresh_cache()
+    yield
+    available_chatbots.refresh_cache()
+
+
 @pytest.fixture(autouse=True)
 def _env(monkeypatch):
     monkeypatch.setenv("CLIMATECLAW_HOST", "localhost")
@@ -87,6 +115,7 @@ def stub_resp(respx_mock):
 class DummyCollection:
     def __init__(self):
         self.storage = {}
+        self._next_id = 0
 
     class _Cursor:
         def __init__(self, docs):
@@ -113,7 +142,11 @@ class DummyCollection:
         return self._Cursor(self.storage)
 
     async def insert_one(self, doc):
-        self.storage[doc["thread_id"]] = doc
+        key = doc.get("thread_id")
+        if key is None:
+            self._next_id += 1
+            key = self._next_id
+        self.storage[key] = doc
         return None
 
     async def update_one(self, query, update, upsert=False):
@@ -256,14 +289,14 @@ def patch_user_threads(monkeypatch):
             SimpleNamespace(
                 user_id=user_id,
                 thread_id="t-1",
-                date="2025-01-01T00:00:00Z",
+                last_activity="2025-01-01T00:00:00Z",
                 topic="First thread",
                 content="first content",
             ),
             SimpleNamespace(
                 user_id=user_id,
                 thread_id="t-2",
-                date="2025-01-02T00:00:00Z",
+                last_activity="2025-01-02T00:00:00Z",
                 topic="Second thread",
                 content="second content",
             ),

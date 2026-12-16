@@ -8,9 +8,9 @@ from uuid import uuid4
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.openapi.utils import get_openapi
 
 from .api import chatbot, static
+from .core.heartbeat import collect_performance_metrics
 from .core.logging_setup import (
     REQUEST_ID_HEADER,
     configure_logging,
@@ -42,23 +42,47 @@ async def lifespan(app: FastAPI):
             try:
                 await asyncio.sleep(60)  # check every min
                 # Storage is not needed here, conversation must have been saved when it was last used
-                evicted = await cleanup_idle(max_idle=timedelta(minutes=30))
+                evicted = await cleanup_idle(
+                    max_idle=timedelta(minutes=settings.CLEANUP_INTERVAL_MINS)
+                )
                 if evicted:
-                    logger.info(f"Evicted idle > 30 mins: {evicted}")
+                    logger.info(
+                        f"Evicted idle > {settings.CLEANUP_INTERVAL_MINS} mins: {evicted}"
+                    )
             except asyncio.CancelledError:
                 break
             except Exception as e:
                 # Don’t crash the task; log and continue
                 logger.warning(f"Daily cleanup failed: {e}")
 
+    async def performance_snapshot_task():
+        while True:
+            try:
+                await app.state.thread_storage.save_performance_snapshot(
+                    collect_performance_metrics()
+                )
+                await asyncio.sleep(settings.RUNTIME_METRICS_INTERVAL_SECONDS)
+            except asyncio.CancelledError:
+                break
+            except Exception as e:
+                logger.warning(f"Performance snapshot failed: {e}")
+                await asyncio.sleep(settings.RUNTIME_METRICS_INTERVAL_SECONDS)
+
     # Launch background task
     app.state.periodic_cleanup = asyncio.create_task(periodic_cleanup_task())
+    app.state.runtime_metrics = asyncio.create_task(performance_snapshot_task())
 
     try:
         yield
     finally:
         # Shutdown
         app.state.periodic_cleanup.cancel()
+        app.state.runtime_metrics.cancel()
+        await asyncio.gather(
+            app.state.periodic_cleanup,
+            app.state.runtime_metrics,
+            return_exceptions=True,
+        )
         await app.state.thread_storage.close()
 
 
@@ -70,56 +94,6 @@ app = FastAPI(
     openapi_url="/api/chatbot/openapi.json",
     lifespan=lifespan,
 )
-
-
-def custom_openapi():
-    if app.openapi_schema:
-        return app.openapi_schema
-
-    openapi_schema = get_openapi(
-        title=app.title,
-        version=app.version,
-        routes=app.routes,
-    )
-
-    security_schemes = openapi_schema.setdefault("components", {}).setdefault(
-        "securitySchemes", {}
-    )
-    security_schemes["BearerAuth"] = {
-        "type": "http",
-        "scheme": "bearer",
-    }
-    security_schemes["FrevaRestUrl"] = {
-        "type": "apiKey",
-        "in": "header",
-        "name": "x-freva-rest-url",
-    }
-    security_schemes["FrevaThreadId"] = {
-        "type": "apiKey",
-        "in": "header",
-        "name": "X-Freva-Thread-Id",
-    }
-
-    for path, path_item in openapi_schema.get("paths", {}).items():
-        if not path.startswith("/api/chatbot/"):
-            continue
-
-        for operation in path_item.values():
-            if not isinstance(operation, dict):
-                continue
-            operation.setdefault("security", []).append(
-                {
-                    "BearerAuth": [],
-                    "FrevaRestUrl": [],
-                    "FrevaThreadId": [],
-                }
-            )
-
-    app.openapi_schema = openapi_schema
-    return app.openapi_schema
-
-
-setattr(app, "openapi", custom_openapi)
 
 
 # CORS – mirror the permissive defaults (might need to adjust later)

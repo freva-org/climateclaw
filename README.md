@@ -1,14 +1,15 @@
 # ClimateClaw
+
 ClimateClaw is a Python service for building AI-assisted climate-data workflows. It provides the API, conversation handling, model prompting, persistent thread storage, and tool orchestration needed to support interactive work with climate data.
 
-The project integrates LiteLLM-native prompting, MongoDB-backed conversation state, and MCP-based tool execution for retrieval, code execution, and domain-specific automation.
+The project integrates LiteLLM-native prompting, MongoDB-backed conversation states, and MCP-based tool execution for code execution, web/documentation search, code retrieval, and domain-specific automation.
 
 ## Highlights
 - FastAPI app with strict auth parity to the production Rust service (`/api/chatbot/*`)
 - Streaming responses via LiteLLM/OpenAI-compatible SSE (`application/x-ndjson`) with code + image variants
 - Persistent conversation threads in MongoDB and JSONL files (`threads/`), plus per-user scratch space (`cache/`)
 - MCP manager that wires the backend to dedicated tool servers
-- Docker compose stack that includes LiteLLM, the backend, and both MCP servers
+- Docker compose stack with the backend and MCP servers; connects to an external LiteLLM proxy (the dev stack runs its own)
 - Comprehensive pytest suite covering auth, prompting, storage, litellm client helpers, and route matrices
 - Web-search MCP server for ICON model + DKRZ/HPC docs with cancellable OpenAI Web Search calls
 
@@ -29,8 +30,10 @@ Services that start:
 - `climateclaw`: FastAPI app (debugpy toggle via `DEBUG=true` for remote debugging session)
 - `code-server`: MCP server running the sandboxed Jupyter kernel and exposing `code_interpreter`
 - `web-search-server`: MCP server doing web search via OpenAI API and exposing `web_search`
-- `rag-server`: MCP server exposing `get_context_from_resources`
-- `litellm`: LiteLLM proxy that reads `litellm_config.yaml`
+
+LiteLLM is not part of the production stack. The backend connects to an external
+LiteLLM proxy set by `CLIMATECLAW_LITE_LLM_ADDRESS`, authenticating with
+`CLIMATECLAW_LITE_LLM_API_KEY`; the containers must be able to reach it.
 
 Bind mounts expose `/work`, logs, threads, and shared `cache` to other Freva services.
 
@@ -58,12 +61,12 @@ The runner uses `--nv`, persists Apptainer, Hugging Face, and vLLM caches below
 `APPTAINER_BASE_DIR`, and supports additional vLLM options through
 `EXTRA_VLLM_ARGS`.
 
-Configure the main `.env` so LiteLLM can reach the service:
+For the dev stack, configure the main `.env` so its LiteLLM can reach the service
+(in production, the external LiteLLM proxy is configured to reach it instead):
 
 ```bash
 CLIMATECLAW_VLLM_MODEL_ID="<model-id>"
 CLIMATECLAW_VLLM_API_BASE="http://<vllm-host>:8000/v1"
-CLIMATECLAW_VLLM_API_KEY="<vllm-api-key>"
 ```
 
 `<vllm-host>` must be reachable from the LiteLLM container. This separation
@@ -100,9 +103,10 @@ Create `.env` (used by FastAPI, Docker, and MCP servers). See `.env.example` for
 | `docker/` | Dockerfiles for base, climateclaw and MCP servers |
 | `scripts/` | Dev utilities (`dev_chat.py`, `dev_script.py`, `check_kernel_env.py`) |
 | `tests/` | Pytest suite covering auth, prompting, streaming, storage, and endpoints |
-| `litellm_config.yaml` | Source of truth for model catalog (consumed by `available_chatbots()`) |
+| `litellm_config.dev.yaml` | Model catalog of the dev LiteLLM proxy; in production the external proxy's `/v1/models` is used (via `available_chatbots()`) |
 
 Generated artifacts that persist across runs:
+
 - `threads/` (JSONL transcript per thread id)
 - `cache/{user_id}/{thread_id}` (LLM-created files, plots, etc.)
 - `logs/` (when mounted in Docker)
@@ -122,7 +126,7 @@ Generated artifacts that persist across runs:
 | `GET` | `/api/chatbot/ping` | Static ping stub | Placeholder |
 | `GET` | `/api/chatbot/docs` | Docs payload stub | Placeholder |
 | `GET` | `/api/chatbot/help` | Help payload stub | Placeholder |
-| `GET` | `/api/chatbot/availablechatbots` | Returns model names from `litellm_config.yaml` | Requires auth |
+| `GET` | `/api/chatbot/availablechatbots` | Returns the chat models the LiteLLM proxy serves (its `/v1/models`, without embedding models) | Requires auth |
 | `GET` | `/api/chatbot/newthread` | Generates a fresh `thread_id` | Requires auth |
 | `POST` | `/api/chatbot/getthread` | Fetches thread contents omitting prompts + redundant StreamEnd variants | Requires auth |
 | `POST` | `/api/chatbot/getuserthreads` | Returns recent threads for authenticated user | JSON body: `num_threads`, `page` |
@@ -132,6 +136,7 @@ Generated artifacts that persist across runs:
 ### Streaming contract
 - Response type: `application/x-ndjson`
 - Each `data:` line is a JSON object with `variant` discriminators (`Assistant`, `Code`, `CodeOutput`, `CodeError`, `Image`, `ServerHint`, `StreamEnd`, etc.).
+- Assistant text starts streaming once the model emits non-whitespace text. Leading whitespace is then included with the first text chunk; a tool-only round does not emit an `Assistant` event.
 - Code tool calls stream incremental chunks while LiteLLM emits `tool_calls`. When the MCP tool resolves, results are converted back into JSON events and appended to Mongo/disk storage.
 - The first chunk is a `ServerHint` carrying the `thread_id`; conversation variants are stored in-memory during streaming and flushed to MongoDB at the end, ensuring replay safety.
 - Clients can call `/api/chatbot/stop?thread_id=...` to move a conversation into `STOPPING`; the streaming loop exits and cancels in-flight MCP requests (code, rag, web-search) via the shared `ActiveRequest` registry.
@@ -146,6 +151,7 @@ Generated artifacts that persist across runs:
 - **Code interpreter** (`src/climateclaw/tools/code/server.py`): spins up per-session Jupyter kernels, sanitizes input, enforces configurable timeouts, and injects Freva config via environment variables. Outputs include stdout/stderr, display data, and structured errors.
 - **Web search server** (`src/climateclaw/tools/web_search/server.py`): calls OpenAI Web Search (`gpt-4.1`) constrained to ICON model + DKRZ/HPC docs. Honors request cancellation.
 - **RAG server** (`src/climateclaw/tools/rag/server.py`): indexes documentation with custom loaders + splitters, stores embeddings in MongoDB (`embeddings`), and surfaces a single tool `get_context_from_resources`. LiteLLM requests embed queries through the same proxy (`CLIMATECLAW_LITE_LLM_ADDRESS`).
+- **Plugin code search server** (`src/climateclaw/tools/plugin_code_search/server.py`): retrieves code from GitLab repositories used as Freva plugins for climate data analysis (included projects: *Coming Decade*, *ClimXtreme*, *RegiKlim*). Returns scraped code, doc and/or config files as query-relevant context.
 - **Header gate** (`src/climateclaw/tools/header_gate.py`): wraps each MCP ASGI app so critical headers become ContextVars and requests fail fast when missing/invalid (e.g., missing Mongo URI yields SSE-friendly JSON-RPC errors).
 - **Manager** (`src/climateclaw/services/mcp/mcp_manager.py`): caches clients, discovers tool schemas, exports OpenAI function definitions, and pins MCP session ids to thread ids for deterministic tool contexts.
 
@@ -159,13 +165,13 @@ Generated artifacts that persist across runs:
 ## Scaling & HAProxy
 - **Prod scaling**: `./prod.sh up -d --build` generates `docker-compose.scaled.yml` + `haproxy.cfg` via `gen_compose.py`, then launches HAProxy in front of replicas.
 - **Dev scaling**: `./dev.sh --scale up -d` produces `docker-compose.dev.scaled.yml` and matching HAProxy config.
-- **Replica knobs**: set `CLIMATECLAW_BACKEND_REPLICAS`, `CLIMATECLAW_LITELLM_REPLICAS`, and `CLIMATECLAW_{RAG|CODE|WEB_SEARCH}_REPLICAS` (default 1). Only MCP servers listed in `CLIMATECLAW_AVAILABLE_MCP_SERVERS` are scaled.
-- **Sticky routing**: HAProxy pins backend and MCP tool traffic by `hdr(X-Freva-Thread-Id)`; LiteLLM stays round-robin.
-- **Ports**: HAProxy binds `CLIMATECLAW_TARGET_PORT` for the backend and `4000` for litellm; MCP frontends bind their configured ports (e.g., 8050/8051/8052) while container instances stay internal.
+- **Replica knobs**: set `CLIMATECLAW_BACKEND_REPLICAS` and `CLIMATECLAW_{RAG|CODE|WEB_SEARCH}_REPLICAS` (default 1). Only MCP servers listed in `CLIMATECLAW_AVAILABLE_MCP_SERVERS` are scaled. `CLIMATECLAW_LITELLM_REPLICAS` only applies when the compose file defines a `litellm` service (dev).
+- **Sticky routing**: HAProxy pins backend and MCP tool traffic by `hdr(X-Freva-Thread-Id)`; LiteLLM (dev) stays round-robin.
+- **Ports**: HAProxy binds `CLIMATECLAW_TARGET_PORT` for the backend, and `4000` for litellm in dev; MCP frontends bind their configured ports (e.g., 8050/8051/8052) while container instances stay internal.
 
 ## Troubleshooting
 - **Auth failures**: verify headers include both `Authorization` and `x-freva-rest-url`. Inspect FastAPI logs for the exact HTTP status.
-- **Missing models**: ensure `litellm_config.yaml` is readable and contains `model_name` keys. `available_chatbots()` aborts the process if it cannot find any entries.
+- **Missing models**: check that `CLIMATECLAW_LITE_LLM_ADDRESS` is reachable from the containers and that the proxy lists models for `CLIMATECLAW_LITE_LLM_API_KEY` (its `/v1/models`). Model requests fail with 502 if the proxy can't be reached and 503 if it lists no models.
 - **MCP issues**: backend logs warn but continue when tool discovery fails; LiteLLM will simply not emit tool calls. Use `settings.AVAILABLE_MCP_SERVERS` to enable/disable targets explicitly.
 - **File access**: Make sure `/work` is mounted read-only where expected.
 
