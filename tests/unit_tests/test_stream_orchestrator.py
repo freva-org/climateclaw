@@ -1,6 +1,11 @@
+import asyncio
 import json
 
+import httpx
 import pytest
+import respx
+from openai import AsyncOpenAI
+from openai.types.chat import ChatCompletionChunk
 
 from climateclaw.services.streaming import stream_orchestrator
 from climateclaw.services.streaming.stream_orchestrator import (
@@ -11,6 +16,7 @@ from climateclaw.services.streaming.stream_variants import (
     SVAssistant,
     SVCode,
     SVCodeOutput,
+    SVServerHint,
     SVStreamEnd,
     SVToolCall,
     SVToolOutput,
@@ -18,23 +24,203 @@ from climateclaw.services.streaming.stream_variants import (
 from conftest import DummyMcpManager, register_fake_mcp
 
 
+def ModelResponseStream(**data):
+    return ChatCompletionChunk.model_validate(
+        {
+            "id": "test",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": "test",
+            "choices": [
+                {"index": i, "finish_reason": None, **choice}
+                for i, choice in enumerate(data["choices"])
+            ],
+        }
+    )
+
+
+@pytest.mark.asyncio
+async def test_closing_during_initial_heartbeat_cancels_pending_request(
+    patch_registry, patch_thread_storage, monkeypatch
+):
+    patch_registry({"t-pending": []})
+    started = asyncio.Event()
+    request_task = None
+
+    async def fake_acomplete(**kwargs):
+        nonlocal request_task
+        request_task = asyncio.current_task()
+        started.set()
+        await asyncio.Event().wait()
+
+    async def heartbeats(task):
+        await started.wait()
+        yield SVServerHint(content={"busy": True})
+
+    monkeypatch.setattr(stream_orchestrator, "_yield_heartbeats_until", heartbeats)
+    stream = stream_with_tools(
+        model="test",
+        thread_id="t-pending",
+        messages=[],
+        acomplete_func=fake_acomplete,
+        stream_state=StreamState(),
+        storage=patch_thread_storage,
+        store_thread=False,
+    )
+    try:
+        assert isinstance(await anext(stream), SVServerHint)
+        await stream.aclose()
+        assert request_task.cancelled()
+    finally:
+        if request_task is not None and not request_task.done():
+            request_task.cancel()
+            await asyncio.gather(request_task, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exit_mode", ["finish", "cancel", "close", "error"])
+async def test_openai_stream_is_closed(patch_registry, patch_thread_storage, exit_mode):
+    class TrackedStream(httpx.AsyncByteStream):
+        closed = False
+        reading = asyncio.Event()
+
+        async def __aiter__(self):
+            chunk = {
+                "id": "c",
+                "object": "chat.completion.chunk",
+                "created": 1,
+                "model": "test",
+                "choices": [
+                    {
+                        "index": 0,
+                        "delta": {"content": "hello"},
+                        "finish_reason": "stop" if exit_mode == "finish" else None,
+                    }
+                ],
+            }
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
+            if exit_mode == "error":
+                raise RuntimeError("stream read failed")
+            if exit_mode == "cancel":
+                self.reading.set()
+                await asyncio.Event().wait()
+            yield b"data: [DONE]\n\n"
+
+        async def aclose(self):
+            self.closed = True
+
+    patch_registry({"t-close": []})
+    body = TrackedStream()
+    async with AsyncOpenAI(base_url="http://gateway/v1", api_key="key") as sdk:
+        with respx.mock:
+            respx.post("http://gateway/v1/chat/completions").mock(
+                return_value=httpx.Response(
+                    200, stream=body, headers={"content-type": "text/event-stream"}
+                )
+            )
+
+            async def fake_acomplete(**kwargs):
+                return await sdk.chat.completions.create(
+                    model="test", messages=[], stream=True
+                )
+
+            stream = stream_with_tools(
+                model="test",
+                thread_id="t-close",
+                messages=[],
+                acomplete_func=fake_acomplete,
+                stream_state=StreamState(),
+                storage=patch_thread_storage,
+                store_thread=False,
+            )
+
+            async def collect():
+                return [item async for item in stream]
+
+            if exit_mode == "cancel":
+                task = asyncio.create_task(collect())
+                await asyncio.wait_for(body.reading.wait(), timeout=5)
+                task.cancel()
+                with pytest.raises(asyncio.CancelledError):
+                    await task
+            elif exit_mode == "close":
+                async for item in stream:
+                    if isinstance(item, SVAssistant):
+                        break
+                await stream.aclose()
+            elif exit_mode == "error":
+                with pytest.raises(RuntimeError, match="stream read failed"):
+                    await collect()
+            else:
+                items = await collect()
+                assert any(
+                    isinstance(item, SVAssistant) and item.content == "hello"
+                    for item in items
+                )
+    assert body.closed
+
+
 async def fake_assistant_stream():
-    yield {
-        "choices": [
-            {
-                "delta": {"content": "hello "},
-                "finish_reason": None,
-            }
-        ]
-    }
-    yield {
-        "choices": [
-            {
-                "delta": {"content": "world"},
-                "finish_reason": "stop",
-            }
-        ]
-    }
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {"content": "hello "},
+                    "finish_reason": None,
+                }
+            ]
+        }
+    )
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {"content": "world"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("refusal", [False, True])
+async def test_stream_skips_usage_chunks_and_uses_only_first_choice(
+    patch_registry, patch_thread_storage, refusal
+):
+    patch_registry({"t-choice": []})
+
+    async def response():
+        yield ModelResponseStream(choices=[])
+        yield ModelResponseStream(
+            choices=[
+                {
+                    "delta": {"refusal" if refusal else "content": "first"},
+                    "finish_reason": "stop",
+                },
+                {"delta": {"content": "alternative"}, "finish_reason": "stop"},
+            ]
+        )
+
+    async def fake_acomplete(**kwargs):
+        return response()
+
+    items = [
+        item
+        async for item in stream_with_tools(
+            model="test",
+            thread_id="t-choice",
+            messages=[],
+            acomplete_func=fake_acomplete,
+            stream_state=StreamState(),
+            storage=patch_thread_storage,
+            store_thread=False,
+        )
+    ]
+    assert [item.content for item in items if isinstance(item, SVAssistant)] == [
+        "first"
+    ]
+    assert isinstance(items[-1], SVStreamEnd)
 
 
 def tool_schema(tool_name, properties, required):
@@ -54,26 +240,28 @@ def tool_schema(tool_name, properties, required):
 
 
 async def fake_tool_call_stream(tool_name, arguments):
-    yield {
-        "choices": [
-            {
-                "delta": {
-                    "tool_calls": [
-                        {
-                            "index": 0,
-                            "id": "call_1",
-                            "type": "function",
-                            "function": {
-                                "name": tool_name,
-                                "arguments": arguments,
-                            },
-                        }
-                    ]
-                },
-                "finish_reason": "tool_calls",
-            }
-        ]
-    }
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_1",
+                                "type": "function",
+                                "function": {
+                                    "name": tool_name,
+                                    "arguments": arguments,
+                                },
+                            }
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }
+    )
 
 
 async def collect_stream_with_code_tool(
@@ -184,23 +372,25 @@ async def test_run_stream_sends_text_and_tool_calls_as_one_assistant_message(
     ]
 
     async def mixed_response():
-        yield {"choices": [{"delta": {"content": "\n\n"}}]}
+        yield ModelResponseStream(**{"choices": [{"delta": {"content": "\n\n"}}]})
         if has_text:
-            yield {"choices": [{"delta": {"content": "Let"}}]}
-            yield {"choices": [{"delta": {"content": " "}}]}
-        yield {
-            "choices": [
-                {
-                    "delta": {
-                        "content": "me check." if has_text else "\t",
-                        "tool_calls": [
-                            dict(call, index=i) for i, call in enumerate(calls)
-                        ],
-                    },
-                    "finish_reason": "tool_calls",
-                }
-            ]
-        }
+            yield ModelResponseStream(**{"choices": [{"delta": {"content": "Let"}}]})
+            yield ModelResponseStream(**{"choices": [{"delta": {"content": " "}}]})
+        yield ModelResponseStream(
+            **{
+                "choices": [
+                    {
+                        "delta": {
+                            "content": "me check." if has_text else "\t",
+                            "tool_calls": [
+                                dict(call, index=i) for i, call in enumerate(calls)
+                            ],
+                        },
+                        "finish_reason": "tool_calls",
+                    }
+                ]
+            }
+        )
 
     requests = []
 
@@ -363,45 +553,49 @@ async def test_stream_with_tools_handles_arguments_streamed_across_chunks(
     arg_chunks = ['{"', 'code": "', 'print(1)"}']
 
     async def streamed_tool_call():
-        yield {
-            "choices": [
-                {
-                    "delta": {
-                        "tool_calls": [
-                            {
-                                "id": "call_1",
-                                "function": {
-                                    "arguments": "",
-                                    "name": "code_interpreter",
-                                },
-                                "type": "function",
-                                "index": 0,
-                            }
-                        ]
-                    },
-                    "finish_reason": None,
-                }
-            ]
-        }
-        for i, chunk in enumerate(arg_chunks):
-            yield {
+        yield ModelResponseStream(
+            **{
                 "choices": [
                     {
                         "delta": {
                             "tool_calls": [
                                 {
-                                    "function": {"arguments": chunk},
+                                    "id": "call_1",
+                                    "function": {
+                                        "arguments": "",
+                                        "name": "code_interpreter",
+                                    },
                                     "type": "function",
                                     "index": 0,
                                 }
                             ]
                         },
-                        "finish_reason": (
-                            "tool_calls" if i == len(arg_chunks) - 1 else None
-                        ),
+                        "finish_reason": None,
                     }
                 ]
             }
+        )
+        for i, chunk in enumerate(arg_chunks):
+            yield ModelResponseStream(
+                **{
+                    "choices": [
+                        {
+                            "delta": {
+                                "tool_calls": [
+                                    {
+                                        "function": {"arguments": chunk},
+                                        "type": "function",
+                                        "index": 0,
+                                    }
+                                ]
+                            },
+                            "finish_reason": (
+                                "tool_calls" if i == len(arg_chunks) - 1 else None
+                            ),
+                        }
+                    ]
+                }
+            )
 
     async def fake_acomplete(**kwargs):
         return streamed_tool_call()

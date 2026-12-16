@@ -4,6 +4,8 @@ import json
 import os
 import re
 import textwrap
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
 from typing import Tuple
@@ -16,7 +18,11 @@ from fastmcp import FastMCP
 
 from climateclaw.core.available_chatbots import default_chatbot
 from climateclaw.core.logging_setup import configure_logging
-from climateclaw.services.streaming.litellm_client import acomplete, first_text
+from climateclaw.services.streaming.litellm_client import (
+    acomplete,
+    close_client,
+    first_text,
+)
 from climateclaw.tools.active_requests import ACTIVE_REQUESTS
 from climateclaw.tools.header_gate import RequestIdMiddleware, make_header_gate
 from climateclaw.tools.models import GenericToolResult
@@ -60,7 +66,15 @@ USERNAME = "username"
 
 
 # ─── App ────────────────────────────────────────────────────────────────────
-mcp = FastMCP("plugin-code-search-server")
+@asynccontextmanager
+async def lifespan(server: FastMCP) -> AsyncIterator[None]:
+    try:
+        yield
+    finally:
+        await close_client()
+
+
+mcp = FastMCP("plugin-code-search-server", lifespan=lifespan)
 mcp.add_middleware(RequestIdMiddleware())
 logger.info("Starting Freva-Plugin Code Search MCP server on %s:%s%s", HOST, PORT, PATH)
 

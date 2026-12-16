@@ -38,7 +38,7 @@ _cache: tuple[float, list[str]] | None = None
 async def available_chatbots() -> list[str]:
     """
     Returns the ordered list of models the LiteLLM proxy serves.
-    Raises httpx.HTTPError if the proxy can't be reached, ValueError if it lists none.
+    Raises openai.APIError if the proxy can't be reached, ValueError if it lists none.
     """
     global _cache
     if _cache and time.monotonic() - _cache[0] < CACHE_TTL_SECONDS:

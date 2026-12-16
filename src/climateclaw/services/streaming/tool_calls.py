@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any, Dict, List
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError
+from openai.types.chat.chat_completion_chunk import ChoiceDeltaToolCall
 
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.services.service_factory import McpManager
@@ -80,36 +82,24 @@ async def run_tool_via_mcp(
 # ──────────────────────────────────────────────────────────────────────────────
 
 
-def accumulate_tool_calls(delta: Dict[str, Any], agg: Dict[str, Any]) -> None:
-    choices = delta.get("choices") or []
-    if not choices:
-        return
-
-    d = choices[0].get("delta") or {}
-    tc_list = d.get("tool_calls") or []
-    if not tc_list:
-        return
-
+def accumulate_tool_calls(
+    tc_deltas: Iterable[ChoiceDeltaToolCall] | None, agg: Dict[str, Any]
+) -> None:
+    """Merge typed streamed tool-call deltas into OpenAI-style tool-call dicts."""
     store: Dict[int, Dict[str, Any]] = agg.setdefault("by_index", {})
-    for item in tc_list:
-        idx = item.get("index")
-        if idx is None:
-            continue
-
+    for item in tc_deltas or []:
         entry = store.setdefault(
-            idx, {"type": "function", "function": {"name": "", "arguments": ""}}
+            item.index, {"type": "function", "function": {"name": "", "arguments": ""}}
         )
         # When arguments are streamed, only the first delta for an index
         # carries the ID; later deltas only append argument chunks.
-        if item.get("id"):
-            entry["id"] = item["id"]
-        fn = item.get("function") or {}
-        if fn.get("name"):
-            entry["function"]["name"] = fn["name"]
-        if fn.get("arguments"):
-            entry["function"]["arguments"] = (
-                entry["function"].get("arguments", "") + fn["arguments"]
-            )
+        if item.id:
+            entry["id"] = item.id
+        fn = item.function
+        if fn and fn.name:
+            entry["function"]["name"] = fn.name
+        if fn and fn.arguments:
+            entry["function"]["arguments"] += fn.arguments
 
 
 def finalize_tool_calls(agg: Dict[str, Any]) -> List[Dict[str, Any]]:

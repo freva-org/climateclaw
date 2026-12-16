@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from openai.types.chat.chat_completion_chunk import ChoiceDeltaToolCall
 
 from climateclaw.services.streaming import tool_calls
 from climateclaw.services.streaming.stream_variants import (
@@ -24,7 +25,7 @@ CODE_SCHEMA = {
 
 
 def _tool_call_chunk(*tool_calls):
-    return {"choices": [{"delta": {"tool_calls": list(tool_calls)}}]}
+    return [ChoiceDeltaToolCall(**tc) for tc in tool_calls]
 
 
 def test_accumulate_tool_calls_handles_streamed_deltas_without_id():
@@ -77,6 +78,62 @@ def test_finalize_tool_calls_rejects_call_that_never_received_an_id():
 
     with pytest.raises(ValueError, match="index 0 is missing an ID"):
         finalize_tool_calls(agg)
+
+
+def test_accumulate_tool_calls_accepts_id_only_delta():
+    agg: dict = {}
+    accumulate_tool_calls(_tool_call_chunk({"id": "call_1", "index": 0}), agg)
+    accumulate_tool_calls(
+        _tool_call_chunk(
+            {"index": 0, "function": {"name": "lookup", "arguments": "{}"}}
+        ),
+        agg,
+    )
+    assert finalize_tool_calls(agg) == [
+        {
+            "id": "call_1",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": "{}"},
+        }
+    ]
+
+
+def test_accumulate_interleaved_calls_keeps_indices_and_argument_fragments():
+    agg: dict = {}
+    accumulate_tool_calls(
+        _tool_call_chunk(
+            {
+                "index": 1,
+                "id": "second",
+                "function": {"name": "lookup", "arguments": '{"q":'},
+            },
+            {
+                "index": 0,
+                "id": "first",
+                "function": {"name": "code", "arguments": '{"code":'},
+            },
+        ),
+        agg,
+    )
+    accumulate_tool_calls(
+        _tool_call_chunk(
+            {"index": 0, "function": {"arguments": '"print(1)"}'}},
+            {"index": 1, "function": {"arguments": '"ice"}'}},
+        ),
+        agg,
+    )
+    assert finalize_tool_calls(agg) == [
+        {
+            "id": "first",
+            "type": "function",
+            "function": {"name": "code", "arguments": '{"code":"print(1)"}'},
+        },
+        {
+            "id": "second",
+            "type": "function",
+            "function": {"name": "lookup", "arguments": '{"q":"ice"}'},
+        },
+    ]
 
 
 def test_normalize_tool_arguments_accepts_direct_arguments():

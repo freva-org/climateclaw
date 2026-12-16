@@ -12,7 +12,7 @@ import os
 import httpx
 import pytest
 
-from climateclaw.services.streaming.litellm_client import _headers
+from climateclaw.services.streaming import litellm_client
 
 pytestmark = pytest.mark.integration
 
@@ -37,8 +37,21 @@ needs_litellm = pytest.mark.skipif(
 
 
 @needs_litellm
-def test_litellm_accepts_the_client_key():
-    assert _list_models(_headers()).status_code == 200
+@pytest.mark.asyncio
+async def test_litellm_accepts_the_client_key(monkeypatch):
+    from openai import AsyncOpenAI
+
+    client = AsyncOpenAI(
+        base_url=f"{LITELLM_URL}/v1",
+        api_key=litellm_client.LITELLM_API_KEY
+        or litellm_client.OPENAI_API_KEY
+        or "no-key",
+    )
+    monkeypatch.setattr(litellm_client, "_client", client)
+    try:
+        await litellm_client.list_models()
+    finally:
+        await client.close()
 
 
 @needs_litellm

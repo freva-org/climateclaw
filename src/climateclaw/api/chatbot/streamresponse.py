@@ -6,6 +6,7 @@ import time
 from collections.abc import Generator
 
 import httpx
+import openai
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
@@ -152,7 +153,7 @@ async def streamresponse(
 
     try:
         available = await available_chatbots()
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, openai.APIError) as e:
         raise HTTPException(
             status_code=502,
             detail=f"Could not get the available chatbots from LiteLLM: {e}",

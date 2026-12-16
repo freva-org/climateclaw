@@ -21,6 +21,7 @@ from .core.runtime_checks import run_startup_checks
 from .core.settings import get_settings
 from .services.storage.mongodb_storage import ThreadStorage
 from .services.streaming.active_conversations import cleanup_idle
+from .services.streaming.litellm_client import close_client
 
 settings = get_settings()
 logger = configure_logging(__name__)
@@ -83,7 +84,10 @@ async def lifespan(app: FastAPI):
             app.state.runtime_metrics,
             return_exceptions=True,
         )
-        await app.state.thread_storage.close()
+        try:
+            await close_client()
+        finally:
+            await app.state.thread_storage.close()
 
 
 app = FastAPI(

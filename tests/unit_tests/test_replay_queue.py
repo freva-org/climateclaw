@@ -2,6 +2,7 @@ import asyncio
 import json
 
 import pytest
+from openai.types.chat import ChatCompletionChunk
 
 import climateclaw.services.streaming.active_conversations as act_conv
 import climateclaw.services.streaming.stream_orchestrator as orchestrator
@@ -26,6 +27,21 @@ from climateclaw.services.streaming.stream_variants import (
 from conftest import DummyMcpManager
 
 REPLAY_TOTAL = 3
+
+
+def ModelResponseStream(**data):
+    return ChatCompletionChunk.model_validate(
+        {
+            "id": "test",
+            "object": "chat.completion.chunk",
+            "created": 1,
+            "model": "test",
+            "choices": [
+                {"index": i, "finish_reason": None, **choice}
+                for i, choice in enumerate(data["choices"])
+            ],
+        }
+    )
 
 
 def replaying_hint(current: int, total: int = REPLAY_TOTAL) -> SVServerHint:
@@ -66,58 +82,64 @@ class ToolMcpManager(DummyMcpManager):
 
 
 async def fake_code_interpreter_stream():
-    yield {
-        "choices": [
-            {
-                "delta": {
-                    "tool_calls": [
-                        {
-                            "index": 0,
-                            "id": "call_code",
-                            "function": {
-                                "name": "code_interpreter",
-                                "arguments": '{"code": "print(2)"}',
-                            },
-                        }
-                    ]
-                },
-                "finish_reason": "tool_calls",
-            }
-        ]
-    }
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_code",
+                                "function": {
+                                    "name": "code_interpreter",
+                                    "arguments": '{"code": "print(2)"}',
+                                },
+                            }
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }
+    )
 
 
 async def fake_web_search_stream():
-    yield {
-        "choices": [
-            {
-                "delta": {
-                    "tool_calls": [
-                        {
-                            "index": 0,
-                            "id": "call_web",
-                            "function": {
-                                "name": "web_search",
-                                "arguments": '{"query": "climate"}',
-                            },
-                        }
-                    ]
-                },
-                "finish_reason": "tool_calls",
-            }
-        ]
-    }
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": 0,
+                                "id": "call_web",
+                                "function": {
+                                    "name": "web_search",
+                                    "arguments": '{"query": "climate"}',
+                                },
+                            }
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        }
+    )
 
 
 async def fake_plain_text_stream():
-    yield {
-        "choices": [
-            {
-                "delta": {"content": "plain answer"},
-                "finish_reason": "stop",
-            }
-        ]
-    }
+    yield ModelResponseStream(
+        **{
+            "choices": [
+                {
+                    "delta": {"content": "plain answer"},
+                    "finish_reason": "stop",
+                }
+            ]
+        }
+    )
 
 
 def set_replay_conversation(patch_registry, thread_id: str, tool_name: str):

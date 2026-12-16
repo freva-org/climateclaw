@@ -1,4 +1,5 @@
 import httpx
+import openai
 import pytest
 
 from climateclaw.core import available_chatbots as chatbots
@@ -34,7 +35,10 @@ async def test_availablechatbots_503_when_litellm_lists_no_models(
 async def test_availablechatbots_502_when_litellm_is_unreachable(
     stub_resp, client, GOOD_HEADERS, monkeypatch
 ):
-    _proxy_raises(monkeypatch, httpx.ConnectError("connection refused"))
+    _proxy_raises(
+        monkeypatch,
+        openai.APIConnectionError(request=httpx.Request("GET", "http://proxy")),
+    )
     with stub_resp:
         async with client:
             r = await client.get("/api/chatbot/availablechatbots", headers=GOOD_HEADERS)
@@ -64,7 +68,10 @@ async def test_streamresponse_503_when_litellm_lists_no_models(
 async def test_streamresponse_502_when_litellm_is_unreachable(
     stub_resp, client, GOOD_HEADERS, monkeypatch
 ):
-    _proxy_raises(monkeypatch, httpx.ConnectError("connection refused"))
+    _proxy_raises(
+        monkeypatch,
+        openai.APIConnectionError(request=httpx.Request("GET", "http://proxy")),
+    )
     with stub_resp:
         async with client:
             r = await client.post(
