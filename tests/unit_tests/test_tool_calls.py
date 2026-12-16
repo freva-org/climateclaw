@@ -12,7 +12,6 @@ from climateclaw.services.streaming.tool_calls import (
     InvalidToolArguments,
     accumulate_tool_calls,
     code_variant_content,
-    finalize_tool_calls,
     normalize_tool_arguments,
 )
 
@@ -55,8 +54,8 @@ def test_accumulate_tool_calls_handles_streamed_deltas_without_id():
     for chunk in chunks:
         accumulate_tool_calls(chunk, agg)
 
-    assert finalize_tool_calls(agg) == [
-        {
+    assert agg == {
+        0: {
             "id": "call_abc",
             "type": "function",
             "function": {
@@ -64,20 +63,7 @@ def test_accumulate_tool_calls_handles_streamed_deltas_without_id():
                 "arguments": '{"code": "print(1)"}',
             },
         }
-    ]
-
-
-def test_finalize_tool_calls_rejects_call_that_never_received_an_id():
-    agg: dict = {}
-    accumulate_tool_calls(
-        _tool_call_chunk(
-            {"function": {"name": "code_interpreter", "arguments": "{}"}, "index": 0}
-        ),
-        agg,
-    )
-
-    with pytest.raises(ValueError, match="index 0 is missing an ID"):
-        finalize_tool_calls(agg)
+    }
 
 
 def test_accumulate_tool_calls_accepts_id_only_delta():
@@ -89,13 +75,13 @@ def test_accumulate_tool_calls_accepts_id_only_delta():
         ),
         agg,
     )
-    assert finalize_tool_calls(agg) == [
-        {
+    assert agg == {
+        0: {
             "id": "call_1",
             "type": "function",
             "function": {"name": "lookup", "arguments": "{}"},
         }
-    ]
+    }
 
 
 def test_accumulate_interleaved_calls_keeps_indices_and_argument_fragments():
@@ -122,18 +108,18 @@ def test_accumulate_interleaved_calls_keeps_indices_and_argument_fragments():
         ),
         agg,
     )
-    assert finalize_tool_calls(agg) == [
-        {
+    assert agg == {
+        0: {
             "id": "first",
             "type": "function",
             "function": {"name": "code", "arguments": '{"code":"print(1)"}'},
         },
-        {
+        1: {
             "id": "second",
             "type": "function",
             "function": {"name": "lookup", "arguments": '{"q":"ice"}'},
         },
-    ]
+    }
 
 
 def test_normalize_tool_arguments_accepts_direct_arguments():

@@ -83,40 +83,26 @@ async def run_tool_via_mcp(
 
 
 def accumulate_tool_calls(
-    tc_deltas: Iterable[ChoiceDeltaToolCall] | None, agg: Dict[str, Any]
+    tc_deltas: Iterable[ChoiceDeltaToolCall], tc_buffer: Dict[int, Dict[str, Any]]
 ) -> None:
     """Merge typed streamed tool-call deltas into OpenAI-style tool-call dicts."""
-    store: Dict[int, Dict[str, Any]] = agg.setdefault("by_index", {})
-    for item in tc_deltas or []:
-        entry = store.setdefault(
-            item.index, {"type": "function", "function": {"name": "", "arguments": ""}}
-        )
+    for tc in tc_deltas:
+        idx = tc.index
+        if idx not in tc_buffer:
+            tc_buffer[idx] = {
+                "id": "",
+                "type": "function",
+                "function": {"name": "", "arguments": ""},
+            }
         # When arguments are streamed, only the first delta for an index
         # carries the ID; later deltas only append argument chunks.
-        if item.id:
-            entry["id"] = item.id
-        fn = item.function
+        if tc.id:
+            tc_buffer[idx]["id"] = tc.id
+        fn = tc.function
         if fn and fn.name:
-            entry["function"]["name"] = fn.name
+            tc_buffer[idx]["function"]["name"] = fn.name
         if fn and fn.arguments:
-            entry["function"]["arguments"] += fn.arguments
-
-
-def finalize_tool_calls(agg: Dict[str, Any]) -> List[Dict[str, Any]]:
-    store = agg.get("by_index") or {}
-    out: List[Dict[str, Any]] = []
-    for idx in sorted(store.keys()):
-        tc = store[idx]
-        if not tc.get("id"):
-            raise ValueError(f"Tool call at index {idx} is missing an ID.")
-        fn = tc.get("function") or {}
-        tc.setdefault("type", "function")
-        tc["function"] = {
-            "name": fn.get("name", ""),
-            "arguments": fn.get("arguments", ""),
-        }
-        out.append(tc)
-    return out
+            tc_buffer[idx]["function"]["arguments"] += fn.arguments
 
 
 def normalize_tool_arguments(

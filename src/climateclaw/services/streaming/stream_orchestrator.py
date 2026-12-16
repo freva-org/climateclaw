@@ -47,7 +47,6 @@ from climateclaw.services.streaming.tool_calls import (
     InvalidToolArguments,
     accumulate_tool_calls,
     code_variant_content,
-    finalize_tool_calls,
     get_tool_input_schema,
     normalize_tool_arguments,
     parse_tool_result,
@@ -129,7 +128,7 @@ async def stream_with_tools(
         yield hint
 
     # 1) First request
-    tool_agg: dict[str, Any] = {}
+    tool_calls_buffer: dict[int, dict[str, Any]] = {}
     tools = (
         await mcp.available_tools() if mcp and hasattr(mcp, "available_tools") else []
     )
@@ -204,28 +203,18 @@ async def stream_with_tools(
 
                 # tool calls: stream code chunks live and accumulate deltas
                 tc_list = delta.tool_calls or []
-                if tc_list:
-                    accumulate_tool_calls(tc_list, tool_agg)
-                    by_index = tool_agg.get("by_index") or {}
-
-                    for tc in tc_list:
-                        aggregated_tc = by_index.get(tc.index, {})
-                        aggregated_fn = aggregated_tc.get("function") or {}
-
-                        tool_name = (
-                            tc.function.name if tc.function else None
-                        ) or aggregated_fn.get("name")
-                        call_id = tc.id or aggregated_tc.get("id") or call_id
-                        args_chunk = (
-                            (tc.function.arguments or "") if tc.function else ""
-                        )
-
-                        if (
-                            args_chunk
-                            and tool_name == "code_interpreter"
-                            and not model_is_local(model)
-                        ):
-                            yield SVCode(content=args_chunk, id=call_id)
+                accumulate_tool_calls(tc_list, tool_calls_buffer)
+                for tc in tc_list:
+                    agg_tc = tool_calls_buffer[tc.index]
+                    call_id = agg_tc["id"] or call_id
+                    if (
+                        tc.function
+                        and tc.function.arguments
+                        and (tc.function.name or agg_tc["function"]["name"])
+                        == "code_interpreter"
+                        and not model_is_local(model)
+                    ):
+                        yield SVCode(content=tc.function.arguments, id=call_id)
 
                 if choice.finish_reason:
                     break
@@ -244,7 +233,11 @@ async def stream_with_tools(
                 yield SVAssistant(content=full_txt)
 
     # 2) Any tool calls?
-    tool_calls = finalize_tool_calls(tool_agg)
+    for idx, tc in tool_calls_buffer.items():
+        if not tc["id"]:
+            raise ValueError(f"Tool call at index {idx} is missing an ID.")
+
+    tool_calls = [tool_calls_buffer[idx] for idx in sorted(tool_calls_buffer)]
     log.debug(f"Finalized tool calls: {tool_calls}")
 
     assistant_text = "".join(accumulated_asst_text) if assistant_text_started else ""
@@ -268,10 +261,10 @@ async def stream_with_tools(
     tool_results: list[OpenAIMessage] = []
     tool_follow_ups: list[OpenAIMessage] = []
     for tc in tool_calls:
-        function = tc.get("function") or {}
-        name = function.get("name", "")
         call_id = tc["id"]
-        raw_args_txt = function.get("arguments", "")
+        function = tc["function"]
+        name = function["name"]
+        raw_args_txt = function["arguments"]
 
         log.info(
             f"Received tool execution: name={name} raw_arguments={raw_args_txt}",

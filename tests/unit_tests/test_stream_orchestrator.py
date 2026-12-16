@@ -383,7 +383,8 @@ async def test_run_stream_sends_text_and_tool_calls_as_one_assistant_message(
                         "delta": {
                             "content": "me check." if has_text else "\t",
                             "tool_calls": [
-                                dict(call, index=i) for i, call in enumerate(calls)
+                                dict(calls[i], index=i * 2)
+                                for i in reversed(range(call_count))
                             ],
                         },
                         "finish_reason": "tool_calls",
@@ -446,6 +447,70 @@ async def test_run_stream_sends_text_and_tool_calls_as_one_assistant_message(
     ] == (["\n\nLet me check.", "hello world"] if has_text else ["hello world"])
     assert isinstance(items[-1], SVStreamEnd)
     assert system_prompt == [system_message]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("missing_index", [0, 4])
+async def test_missing_tool_call_id_rejects_batch_before_execution(
+    patch_registry, patch_thread_storage, monkeypatch, missing_index
+):
+    thread_id = "t-missing-call-id"
+    register_fake_mcp(
+        patch_registry,
+        thread_id,
+        DummyMcpManager(
+            [tool_schema("lookup", {"query": {"type": "string"}}, ["query"])]
+        ),
+    )
+    executed = []
+
+    async def response():
+        yield ModelResponseStream(
+            choices=[
+                {
+                    "delta": {
+                        "tool_calls": [
+                            {
+                                "index": idx,
+                                **(
+                                    {"id": f"call_{idx}"}
+                                    if idx != missing_index
+                                    else {}
+                                ),
+                                "type": "function",
+                                "function": {
+                                    "name": "lookup",
+                                    "arguments": '{"query":"ice"}',
+                                },
+                            }
+                            for idx in [0, 4]
+                        ]
+                    },
+                    "finish_reason": "tool_calls",
+                }
+            ]
+        )
+
+    async def fake_acomplete(**kwargs):
+        return response()
+
+    async def run_tool(**kwargs):
+        executed.append(kwargs)
+        return json.dumps({"structuredContent": {"result": "ok"}})
+
+    monkeypatch.setattr(stream_orchestrator, "run_tool_via_mcp", run_tool)
+    with pytest.raises(ValueError, match=f"index {missing_index} is missing an ID"):
+        async for _ in stream_with_tools(
+            model="gpt-4.1",
+            thread_id=thread_id,
+            messages=[],
+            acomplete_func=fake_acomplete,
+            stream_state=StreamState(),
+            storage=patch_thread_storage,
+            store_thread=False,
+        ):
+            pass
+    assert executed == []
 
 
 @pytest.mark.asyncio
