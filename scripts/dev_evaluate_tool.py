@@ -68,7 +68,6 @@ Headless dev/benchmark runner mirroring /chatbot/streamresponse behaviour. Headl
 
 # model to benchmark; replace with custom one if needed and available
 TOOL = "plugin_code_search"
-MODEL = default_chatbot()
 USER_ID = "janedoe"
 RUNS = 1  # number of runs to perform -> increase for more thorough benchmarking
 CONCURRENCY = 1  # number of concurrent runs to perform -> increase for more parallelism (aka faster execution)
@@ -129,7 +128,7 @@ class RunResult:
 
 
 async def _run_once(
-    idx: int, sem: asyncio.Semaphore, prompt: str, storage: ThreadStorage
+    idx: int, sem: asyncio.Semaphore, prompt: str, storage: ThreadStorage, model: str
 ) -> RunResult:
     """Run a single benchmark run for the given prompt and storage context."""
 
@@ -148,7 +147,7 @@ async def _run_once(
             read_history=read_history,
         )
 
-        system_prompt = get_entire_prompt(USER_ID, thread_id, MODEL)
+        system_prompt = get_entire_prompt(USER_ID, thread_id, model)
 
         t0 = time.perf_counter()
         state = "Done"
@@ -157,7 +156,7 @@ async def _run_once(
 
         try:
             async for variant in run_stream(
-                model=MODEL,
+                model=model,
                 thread_id=thread_id,
                 user_input=prompt,
                 system_prompt=system_prompt,
@@ -193,12 +192,14 @@ async def run_benchmark_for_prompt(
     plugin: str,
     eval_dict: dict[str, list[float]],
     storage: ThreadStorage,
+    model: str,
 ) -> dict[str, list[float]]:
     """Run the benchmark for a given prompt and plugin."""
 
     sem = asyncio.Semaphore(CONCURRENCY)
     tasks = [
-        asyncio.create_task(_run_once(i, sem, prompt, storage)) for i in range(RUNS)
+        asyncio.create_task(_run_once(i, sem, prompt, storage, model))
+        for i in range(RUNS)
     ]
     results = await asyncio.gather(*tasks)
     assert results, "No results returned from benchmark runs"
@@ -212,10 +213,10 @@ async def run_benchmark_for_prompt(
                 continue
 
             for call_id, call in result.tool_calls.items():
-                print(f"called tool: {call.name} (call ID: {call_id})")
+                print(f"called tool: {call.name}")
                 print(f"  tool args: {call.args}")
                 print(f"  tool output: {result.tool_outputs.get(call_id, '')}")
-                # only print results until first correct tool call/output
+                # only print results until first correct tool call due to parallel tool calls
                 if call.name == TOOL:
                     break
             print()
@@ -244,6 +245,8 @@ def _evaluate_tool_call_results(
             for call_id, call in result.tool_calls.items()
             if call.name == TOOL
         }
+        # with parallel tool calls enabled, we only consider the first correct call per run
+        correct_calls = dict(list(correct_calls.items())[:1])
         if any("user_query" in call.args for call in correct_calls.values()):
             true_pos_tool += 1
         elif not correct_calls and result.tool_calls:
@@ -303,7 +306,7 @@ def _evaluate_tool_call_results(
     }
 
 
-def plot_metrics(avg_metrics: dict[str, float], save_dir: Path) -> None:
+def plot_metrics(avg_metrics: dict[str, float], save_dir: Path, model: str) -> None:
     """Plot evaluation metrics for the tool and plugin."""
     current_date = datetime.today().strftime("%Y-%m-%d")
     # pie chart for tool/plugin TP, FP, FN
@@ -330,7 +333,7 @@ def plot_metrics(avg_metrics: dict[str, float], save_dir: Path) -> None:
         ax.legend(pie[0], metrics, title="Metrics", loc="best", fontsize=14)
         ax.set_title(title, fontsize=16)
     plt.suptitle(
-        f"Evaluation Metrics for '{TOOL}' tool (Model: {MODEL}, Runs/Query: 30)"
+        f"Evaluation Metrics for '{TOOL}' tool (Model: {model}, Runs/Query: 30)"
     )
     plt.tight_layout()
     plt.subplots_adjust(wspace=0.4)
@@ -356,7 +359,7 @@ def plot_metrics(avg_metrics: dict[str, float], save_dir: Path) -> None:
     axs[1].bar(plugin_metrics.keys(), plugin_metrics.values())
     axs[1].set_title("Plugin Metrics")
     plt.suptitle(
-        f"Evaluation Metrics for '{TOOL}' tool (Model: {MODEL}, Runs/Query: 30)"
+        f"Evaluation Metrics for '{TOOL}' tool (Model: {model}, Runs/Query: 30)"
     )
     plt.tight_layout()
     plt.subplots_adjust(wspace=0.3)
@@ -365,9 +368,11 @@ def plot_metrics(avg_metrics: dict[str, float], save_dir: Path) -> None:
 
 async def main() -> None:
     """Main entry point for evaluating the tool."""
-    print(f"\nStarting evaluation of '{TOOL}' tool for model '{MODEL}' ...")
     if SILENCE_LOGGING:
         silence_logger()
+
+    model = await default_chatbot()
+    print(f"\nStarting evaluation of '{TOOL}' tool for model '{model}'...")
 
     eval_dict: dict[str, list[float]] = defaultdict(list)
     prompt_count = sum(len(prompts) * RUNS for prompts in BENCHMARK.values())
@@ -379,7 +384,7 @@ async def main() -> None:
                 for prompt in prompts:
                     # print(f"\n=== Running benchmark for prompt: {prompt} ===")
                     eval_dict = await run_benchmark_for_prompt(
-                        prompt, plugin, eval_dict, storage
+                        prompt, plugin, eval_dict, storage, model
                     )
                     progress.update(RUNS)
     finally:
@@ -401,7 +406,7 @@ async def main() -> None:
     if PLOT_METRICS and EVAL_TOOL:
         eval_dir = Path(__file__).parent / "evaluation"
         eval_dir.mkdir(parents=True, exist_ok=True)
-        plot_metrics(avg_metrics, eval_dir)
+        plot_metrics(avg_metrics, eval_dir, model)
         print(f"Results saved in {Path(__file__).parent / 'evaluation'}")
 
 
