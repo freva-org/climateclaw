@@ -1,0 +1,48 @@
+# Development reverse proxy in front of freva-web, adapted from
+# freva-web's docker/dev/Caddyfile (freva-org/freva-web#247).
+# Since freva-web v2612, Django no longer forwards /api/chatbot/ to
+# ClimateClaw; this proxy does it instead, as nginx does in production.
+#   /api/chatbot/...  ClimateClaw
+#   everything else   freva-web (Django)
+{
+	# Plain HTTP on :80 inside the container; compose publishes it as :8000.
+	auto_https off
+	admin off
+}
+
+:80 {
+	# Only fires when an upstream is unreachable, e.g. while a service restarts.
+	handle_errors 502 503 504 {
+		handle /api/chatbot/* {
+			header Content-Type application/json
+			respond `{"detail":"Chatbot service is unavailable. Try again shortly."}` 503
+		}
+
+		handle {
+			respond "Service temporarily unavailable." 503
+		}
+	}
+
+	handle /api/chatbot/* {
+		# Stands in for freva-web, which is to send X-Request-Id on every
+		# request but does not yet. Only set when absent, so a client's own
+		# ID passes through unchanged.
+		@noRequestId not header X-Request-Id *
+		request_header @noRequestId X-Request-Id {http.request.uuid}
+
+		reverse_proxy climateclaw:{$CLIMATECLAW_BACKEND_PORT:8502} {
+			header_up X-Freva-Rest-URL http://restapi:7777
+			header_up X-Freva-Config-Path /data/evaluation_system.conf
+			# Stream tokens as they arrive.
+			flush_interval -1
+			transport http {
+				read_timeout 900s
+				write_timeout 900s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy freva-web:8000
+	}
+}
