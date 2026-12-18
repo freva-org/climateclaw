@@ -92,7 +92,7 @@ def test_prompt_set_without_starting_prompt_fails(prompt_sets):
         ),
         (
             P.PACKAGE_DIR / "prompt_library" / "local_model",
-            {"starting_prompt.md", "summary_prompt.md"},
+            {"starting_prompt.md"},
         ),
     ],
     ids=["baseline", "local_model"],

@@ -312,9 +312,3 @@ $$
 \nabla \cdot \vec{u} = 0
 $$
 ```
-
----
-
-## Examples
-
-The following messages are example conversations.
