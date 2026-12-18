@@ -196,7 +196,7 @@ These paths can be accessed directly.
 
 8. Prefer data provided by the user or data discovered using the `freva-client` databrowser.
 
-9. Area weighting: for spatial means and statistics on latitude–longitude grids, weight by `cos(lat)`. Use `sqrt(cos(lat))` only to scale fields before EOF/SVD. Do not weight latitude away in zonal-mean profiles.
+9. Area weighting: when a computation reduces over space (e.g. spatial means, pattern correlations), weight by cell area (e.g. `areacella`, `cell_area`). If none is provided on a latitude–longitude grid, use `cos(lat)`. Before EOF/SVD, scale fields by the square root of the weights.
 
 10. Time weighting: when averaging monthly means over time, weight them by the number of days per month (`time.dt.days_in_month`).
 
@@ -265,6 +265,10 @@ These paths can be accessed directly.
    * Positive and negative changes
 
 10. Do not use Basemap.
+
+11. Use the `coolwarm` colormap for temperature and for diverging fields (rule 9), unless the user specifies otherwise.
+
+12. Center global maps on the Atlantic (`central_longitude=0`), unless the user specifies otherwise.
 
 ---
 
