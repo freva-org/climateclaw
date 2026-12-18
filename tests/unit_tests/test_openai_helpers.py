@@ -126,6 +126,17 @@ def test_ccrm_codeoutput_conversion_omits_image_url_for_non_image_file(monkeypat
     assert code_output.content.created_files[0].url_sent_to_model is False
 
 
+def test_ccrm_codeoutput_conversion_omits_image_url_for_gif(monkeypatch):
+    # Sending an animated GIF made vLLM reject the request with HTTP 415.
+    monkeypatch.setattr(openai_helpers, "settings", SimpleNamespace(DEV=False))
+    code_output = _code_output_with_created_file(mime_type="image/gif")
+
+    msgs = help_convert_sv_ccrm([code_output], include_images=True)
+
+    assert len(msgs) == 1
+    assert code_output.content.created_files[0].url_sent_to_model is False
+
+
 def test_ccrm_tooloutput_conversion_serializes_generic_tool_result():
     tool_output = SVToolOutput(
         content=GenericToolResult(result="ok"),

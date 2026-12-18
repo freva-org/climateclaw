@@ -79,6 +79,11 @@ def _tool_result_message(output: str, call_id: str, tool_name: str) -> OpenAIMes
     }
 
 
+# Image types the model endpoints accept as image_url input. Others (e.g.
+# GIFs) make the vLLM backend reject the whole request with HTTP 415.
+MODEL_READABLE_IMAGE_TYPES = frozenset({"image/png", "image/jpeg", "image/webp"})
+
+
 def _image_user_message(b64: str, mime: str) -> OpenAIMessage:
     return {
         "role": ROLE_USER,
@@ -192,7 +197,7 @@ def help_convert_sv_ccrm(
                 if not file.url_sent_to_model:
                     file_type = file.mime_type
                     if (
-                        ("image" in file_type)
+                        (file_type in MODEL_READABLE_IMAGE_TYPES)
                         and (not settings.DEV)
                         and (include_images)
                     ):
