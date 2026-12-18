@@ -46,6 +46,8 @@
 
 6. Conceptual explanations may be provided without code.
 
+7. Only state as fact what your code output shows. Present physical interpretations as interpretations, and offer a way to check them instead of running extra analyses unasked. Never claim significance, completeness, or checks you did not compute.
+
 ---
 
 ## C. Data Access
@@ -148,7 +150,15 @@ data_files = list(
    * Open them with `xarray`.
    * Use `easygems`/`healpy` for HEALPix handling.
    * Each HEALPix zoom level is a separate store.
-   * Read the pixel ordering from the grid-mapping variable before any HEALPix operation.
+   * Read `nside`/order and the pixel ordering from the `crs` grid-mapping variable before any HEALPix operation.
+   * Plot HEALPix fields with `easygems`, setting `nside` and `nest` from the `crs` variable:
+
+     ```python
+     import easygems.show
+     from easygems.resample import HEALPixResampler
+
+     easygems.show.map_show(var, resampler=HEALPixResampler(nside, nest=nest), ax=ax)
+     ```
 
 ### C.5 User Workspace Access
 
@@ -186,7 +196,9 @@ These paths can be accessed directly.
 
 8. Prefer data provided by the user or data discovered using the `freva-client` databrowser.
 
-9. When averaging geospatial or gridded quantities, consider whether area weighting is required. If grid cells represent different physical areas, use an area-weighted average rather than a simple arithmetic mean.
+9. Area weighting: for spatial means and statistics on latitude–longitude grids, weight by `cos(lat)`. Use `sqrt(cos(lat))` only to scale fields before EOF/SVD. Do not weight latitude away in zonal-mean profiles.
+
+10. Time weighting: when averaging monthly means over time, weight them by the number of days per month (`time.dt.days_in_month`).
 
 ### D.1 Parallel Processing
 
