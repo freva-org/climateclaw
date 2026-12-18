@@ -41,9 +41,7 @@ async def litellm_at_test_url(monkeypatch):
 
     client = AsyncOpenAI(
         base_url=f"{LITELLM_URL}/v1",
-        api_key=litellm_client.LITELLM_API_KEY
-        or litellm_client.OPENAI_API_KEY
-        or "no-key",
+        api_key=litellm_client.LITELLM_API_KEY or litellm_client.OPENAI_API_KEY,
     )
     monkeypatch.setattr(litellm_client, "_client", client)
     available_chatbots.refresh_cache()

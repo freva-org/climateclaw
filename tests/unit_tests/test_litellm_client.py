@@ -316,7 +316,6 @@ async def test_empty_tools_and_no_request_id_omit_optional_fields(proxy):
     [
         ("http://gateway", "litellm-key", "openai-key", "litellm-key"),
         ("http://gateway/v1/", "", "openai-key", "openai-key"),
-        ("http://gateway", "", "", "no-key"),
     ],
 )
 async def test_shared_client_configuration_and_shutdown(

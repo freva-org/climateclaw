@@ -43,9 +43,7 @@ async def test_litellm_accepts_the_client_key(monkeypatch):
 
     client = AsyncOpenAI(
         base_url=f"{LITELLM_URL}/v1",
-        api_key=litellm_client.LITELLM_API_KEY
-        or litellm_client.OPENAI_API_KEY
-        or "no-key",
+        api_key=litellm_client.LITELLM_API_KEY or litellm_client.OPENAI_API_KEY,
     )
     monkeypatch.setattr(litellm_client, "_client", client)
     try:

@@ -53,7 +53,7 @@ def get_client() -> AsyncOpenAI:
             address += "/v1"
         _client = AsyncOpenAI(
             base_url=address,
-            api_key=LITELLM_API_KEY or OPENAI_API_KEY or "no-key",
+            api_key=LITELLM_API_KEY or OPENAI_API_KEY,
             timeout=Timeout(60.0, read=300.0, write=30.0, connect=30.0),
             max_retries=2,
         )
