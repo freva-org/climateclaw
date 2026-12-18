@@ -223,7 +223,7 @@ async def streamresponse(
         is_new_thread = True
         logger.info(f"Starting a new conversation with thread_id: {thread_id}...")
 
-    system_prompt = get_entire_prompt(user_name, thread_id, model_name)
+    system_prompt = get_entire_prompt(model_name)
 
     logger.info(
         "Streaming response",

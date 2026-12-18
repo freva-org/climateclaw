@@ -653,7 +653,7 @@ async def plugin_code_search(
     1. asks about a plugin's logic, usage, or configuration, or requests a
             Python translation, by naming the plugin or linking its repository; or
     2. asks a complex climate or weather question involving a specialized topic below.
-        Proactively call the tool to ground the answer in plugin logic:
+        Lay out the retrieved code *as reference (implementation)* to the user's query for:
         - Decadal prediction: lead-time selection or aggregation, skill scores
             against reanalysis or observations, cross-validation, bias correction,
             recalibration, or tercile statistics.
@@ -670,7 +670,10 @@ async def plugin_code_search(
 
     Workflow Guidelines:
     1. Start with a high-level explanation of how the plugin works and how to
-        use it. Mention specific details as needed.
+        use it. Follow a logical sequence, from high-level to detailed:
+        Start with the scientific purpose and general usage. Mention more specific details
+        such as input, output, function/module names, entry points and configuration
+        options only as needed or requested.
     2. Provide an implementation only when requested. Translate the core logic
         into a lightweight Python snippet with a concise plan. Replace `cdo`
         with `xarray` and prioritize workflow correctness over retries,
@@ -681,14 +684,14 @@ async def plugin_code_search(
     -----
         user_query (str): What the user wants to know about or do with a dedicated Freva
             plugin regarding climate or weather data analysis.
-        file_urls (list[str] | None): Optional GitLab file URLs to fetch in full
-            before tracing their plugin-local dependencies.
+        file_urls (list[str] | None): Optional GitLab file URLs to fetch in full before
+            tracing relevant plugin-local dependencies.
 
     Returns:
     --------
-        GenericToolResult: Relevant code context (with a header containing the plugin's repo URL),
-        including directly imported dependency files; or an error message if the plugin
-        is not found, user access is denied, or code retrieval fails.
+        GenericToolResult: Relevant code context with the plugin's repository URL
+        and selected dependency files, or an error message if retrieval fails (i.e., when
+        GitLab not reachable, plugin not found, user access denied, or code retrieval fails).
 
     Examples:
     ---------

@@ -28,7 +28,7 @@ def prompt_sets(tmp_path: Path, monkeypatch):
 
 
 def test_get_entire_prompt_uses_assets_from_dir(prompt_sets):
-    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model="gpt-4.1")
+    msgs = P.get_entire_prompt(model="gpt-4.1")
 
     assert msgs[0]["role"] == "system" and msgs[0]["content"] == "BASELINE"
     # examples appear in the middle
@@ -39,7 +39,7 @@ def test_get_entire_prompt_uses_assets_from_dir(prompt_sets):
 
 @pytest.mark.parametrize("model", ["gpt-4.1", "gpt-4o", "gpt-5", "gpt-5-mini"])
 def test_gpt_models_use_baseline(prompt_sets, model):
-    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model=model)
+    msgs = P.get_entire_prompt(model=model)
 
     assert msgs[0]["content"] == "BASELINE"
 
@@ -49,7 +49,7 @@ def test_gpt_models_use_baseline(prompt_sets, model):
     ["deepseek-v4.1", "gemma-4", "mistral-large", "hosted_vllm/model", "anything"],
 )
 def test_other_models_use_local_model(prompt_sets, model):
-    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model=model)
+    msgs = P.get_entire_prompt(model=model)
 
     assert msgs[0]["content"] == "LOCAL"
 
@@ -57,7 +57,7 @@ def test_other_models_use_local_model(prompt_sets, model):
 def test_prompt_set_without_summary_ends_with_examples(prompt_sets):
     (P.LOCAL_MODEL_DIRS[0] / "summary_prompt.md").unlink()
 
-    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+    msgs = P.get_entire_prompt(model="deepseek-v4.1")
 
     assert msgs[0]["content"] == "LOCAL"
     assert [m["role"] for m in msgs[1:]] == ["user", "assistant"]
@@ -68,7 +68,7 @@ def test_prompt_set_with_only_starting_prompt(prompt_sets):
     (local / "summary_prompt.md").unlink()
     (local / "examples.jsonl").unlink()
 
-    msgs = P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+    msgs = P.get_entire_prompt(model="deepseek-v4.1")
 
     assert msgs == [{"role": "system", "content": "LOCAL"}]
 
@@ -77,7 +77,7 @@ def test_prompt_set_without_starting_prompt_fails(prompt_sets):
     (P.LOCAL_MODEL_DIRS[0] / "starting_prompt.md").unlink()
 
     with pytest.raises(FileNotFoundError):
-        P.get_entire_prompt(user_id="u", thread_id="t", model="deepseek-v4.1")
+        P.get_entire_prompt(model="deepseek-v4.1")
 
 
 # The real prompt sets. Optional files are skipped silently by the loader, so
