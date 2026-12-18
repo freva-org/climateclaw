@@ -156,7 +156,7 @@ async def main() -> None:
     Storage = await ThreadStorage.create()
     create_dir_at_cache(thread_id)
 
-    system_prompt = get_entire_prompt(USER_ID, thread_id, MODEL)
+    system_prompt = get_entire_prompt(MODEL)
 
     print("Interactive dev chat")
     print("────────────────────")

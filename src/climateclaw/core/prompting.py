@@ -138,15 +138,14 @@ def _load_examples_as_messages(examples_path: str | Path) -> list[dict]:
     Safe if missing/empty (returns []).
     """
     svs = parse_examples_jsonl(examples_path)  # wire → classes
-    # Rust passes include_images = false for examples
     return help_convert_sv_ccrm(
         svs,
         include_images=False,
-        include_meta=True,  # parity note: Rust typically drops meta; we keep for now
+        include_meta=True,
     )  # type: ignore[return-value]
 
 
-def get_entire_prompt(user_id: str, thread_id: str, model: str) -> list[dict[str, Any]]:
+def get_entire_prompt(model: str) -> list[dict[str, Any]]:
     """
     Build the full, ordered message list for a completion request (non-streaming).
     Order: [ System(starting), *examples, System(summary) ]
@@ -169,4 +168,4 @@ def get_entire_prompt(user_id: str, thread_id: str, model: str) -> list[dict[str
 
 def get_entire_prompt_json(user_id: str, thread_id: str, model: str) -> str:
     """Return the entire prompt as JSON string (useful for debugging & tests)."""
-    return json.dumps(get_entire_prompt(user_id, thread_id, model), ensure_ascii=False)
+    return json.dumps(get_entire_prompt(model), ensure_ascii=False)

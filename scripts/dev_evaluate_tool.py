@@ -148,7 +148,7 @@ async def _run_once(
             read_history=read_history,
         )
 
-        system_prompt = get_entire_prompt(USER_ID, thread_id, MODEL)
+        system_prompt = get_entire_prompt(MODEL)
 
         t0 = time.perf_counter()
         state = "Done"
