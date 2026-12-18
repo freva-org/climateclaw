@@ -6,7 +6,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from climateclaw.core.available_chatbots import model_is_gpt, model_is_gpt_5
+from climateclaw.core.available_chatbots import model_is_gpt
 from climateclaw.services.streaming.openai_helpers import help_convert_sv_ccrm
 from climateclaw.services.streaming.stream_variants import parse_examples_jsonl
 
@@ -62,14 +62,6 @@ def _resolve_baseline_dir() -> Path:
     raise FileNotFoundError(f"Baseline prompt set not found. Tried: {tried}")
 
 
-def _resolve_gpt5_dir_or_placeholder() -> Path:
-    # Placeholder policy: until GPT-5 is implemented, fall back to baseline.
-    logger.warning(
-        "GPT-5 prompting is a placeholder; falling back to BASELINE prompt set."
-    )
-    return _resolve_baseline_dir()
-
-
 def _resolve_local_model_dir() -> Path:
     logger.info("Using the local model prompt set.")
     for d in LOCAL_MODEL_DIRS:
@@ -81,9 +73,7 @@ def _resolve_local_model_dir() -> Path:
 
 
 def _pick_prompt_dir(model: str) -> Path:
-    if model_is_gpt_5(model):
-        return _resolve_gpt5_dir_or_placeholder()
-    elif model_is_gpt(model):
+    if model_is_gpt(model):
         return _resolve_baseline_dir()
     return _resolve_local_model_dir()
 
@@ -157,12 +147,6 @@ def get_entire_prompt(model: str) -> list[dict[str, Any]]:
     messages.extend(_load_examples_as_messages(assets["examples_path"]))
     if assets["summary"].strip():
         messages.append(_as_system_message(assets["summary"]))
-
-    # Optional: mark placeholder when model is GPT-5 (useful for debugging)
-    if model_is_gpt_5(model):
-        logger.info(
-            "GPT-5 placeholder active: baseline prompts used for model='%s'.", model
-        )
     return messages
 
 

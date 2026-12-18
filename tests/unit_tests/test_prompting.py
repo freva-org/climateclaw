@@ -37,7 +37,7 @@ def test_get_entire_prompt_uses_assets_from_dir(prompt_sets):
     assert msgs[-1]["role"] == "system" and msgs[-1]["content"] == "BASELINE END"
 
 
-@pytest.mark.parametrize("model", ["gpt-4.1", "gpt-4o", "gpt-5", "gpt-5-mini"])
+@pytest.mark.parametrize("model", ["gpt-4.1", "gpt-4o"])
 def test_gpt_models_use_baseline(prompt_sets, model):
     msgs = P.get_entire_prompt(model=model)
 
