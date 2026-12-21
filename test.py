@@ -7,11 +7,13 @@ from openai import AsyncOpenAI
 load_dotenv()
 
 
-async def get_registered_models(client: AsyncOpenAI):
+async def get_registered_models(client: AsyncOpenAI) -> str:
     models_page = await client.models.list()
     model_ids = [model.id for model in models_page.data]
-    print("Registered models:", model_ids)
-    return model_ids[-1]
+    print(f"Registered models: {model_ids}")
+    model = model_ids[0] if model_ids else ""
+    print(f"Selected model: {model}\n")
+    return model
 
 
 async def compl_endpoint(client: AsyncOpenAI, model: str) -> None:

@@ -147,11 +147,15 @@ def first_text(resp: Any) -> str:
     if isinstance(resp, Response):
         if not resp.output:
             return ""
+        # Prefer top-level output_text if available
+        if resp.output_text:
+            return resp.output_text
+
         parts: list[str] = []
         for item in resp.output:
             if item.type == "message":
                 for content in item.content:
-                    if content.type == "output_text":
+                    if content.type in ("output_text", "text"):
                         parts.append(content.text)
                     elif content.type == "refusal":
                         parts.append(content.refusal)
