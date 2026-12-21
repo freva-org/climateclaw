@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import List
 
-from climateclaw.core.available_chatbots import default_chatbot_local
+from climateclaw.core.available_chatbots import default_chatbot
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.services.streaming.litellm_client import acomplete, first_text
 from climateclaw.services.streaming.stream_variants import StreamVariant, SVUser
@@ -101,9 +101,10 @@ async def summarize_topic(content: List[StreamVariant]) -> str:
     try:
         resp = await acomplete(
             messages=[{"role": "user", "content": prompt}],
-            model=default_chatbot_local(),
-            max_tokens=30,
+            model=await default_chatbot(),
+            max_tokens=512,
             temperature=0.1,
+            extra_params={"reasoning_effort": "none"},
         )
         topic = _normalize_text(first_text(resp))
 

@@ -103,7 +103,6 @@ jobs:
 
       - name: Create CI .env
         env:
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
           GITLAB_ACCESS_TOKEN: ${{ secrets.GITLAB_ACCESS_TOKEN }}
         run: |
           mongodb_password="$(openssl rand -hex 24)"
@@ -114,11 +113,8 @@ jobs:
           CLIMATECLAW_MONGODB_USER=ci-user
           CLIMATECLAW_MONGODB_PASSWORD=${mongodb_password}
           CLIMATECLAW_MONGODB_DATABASE_NAME=ci-db
-          CLIMATECLAW_OPENAI_API_KEY=${OPENAI_API_KEY}
           CLIMATECLAW_GITLAB_ACCESS_TOKEN=${GITLAB_ACCESS_TOKEN}
           EOF
-          # Production LiteLLM refuses to start without a key.
-          echo "CLIMATECLAW_LITELLM_API_KEY=sk-$(openssl rand -hex 32)" >> .env
 
       - name: Build production base image
         run: docker compose --profile build-only build climateclaw-base
@@ -130,7 +126,7 @@ jobs:
               docker ps -a
 
               docker compose \
-                logs climateclaw mongodb code-server web-search-server litellm
+                logs climateclaw mongodb code-server web-search-server
 
               exit 1
             }

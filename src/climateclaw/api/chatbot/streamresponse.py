@@ -10,11 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 from starlette.responses import StreamingResponse
 
-from climateclaw.core.available_chatbots import (
-    available_chatbots,
-    default_chatbot,
-    default_chatbot_local,
-)
+from climateclaw.core.available_chatbots import available_chatbots, default_chatbot
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.core.prompting import get_entire_prompt
 from climateclaw.services.service_factory import (
@@ -168,9 +164,12 @@ async def streamresponse(
         ) from e
 
     if chatbot == "local":
-        model_name = default_chatbot_local()
-    else:
-        model_name = chatbot or (await default_chatbot())
+        # Deprecated: "local" used to select a separate local default model.
+        logger.warning(
+            'chatbot="local" is deprecated; using the default chatbot instead.'
+        )
+        chatbot = None
+    model_name = chatbot or (await default_chatbot())
 
     if model_name not in available:
         raise HTTPException(
@@ -224,7 +223,7 @@ async def streamresponse(
         is_new_thread = True
         logger.info(f"Starting a new conversation with thread_id: {thread_id}...")
 
-    system_prompt = get_entire_prompt(user_name, thread_id, model_name)
+    system_prompt = get_entire_prompt(model_name)
 
     logger.info(
         "Streaming response",

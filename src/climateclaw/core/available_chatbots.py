@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import logging
-import os
 import time
 
 from climateclaw.core.settings import get_settings
@@ -19,9 +18,8 @@ Behavior:
   the keyword defaults to CLIMATECLAW_DEFAULT_MODEL
 
 - model_is_reasoning: names starting with 'o3', 'o4', or 'gpt-5'
-- model_is_gpt_5:    names starting with 'gpt-5'
-- model_supports_images: names starting with 'gpt-4o', 'gpt-5', or 'gpt-4.1'
-- model_ends_on_no_choice: names starting with 'qwen2_5'
+- model_is_gpt:      names starting with 'gpt-'
+- model_supports_images: names starting with "gpt", "qwen3.6", "gemma4", "deepseek", "mistral", "ministral"
 """
 
 logger = logging.getLogger(__name__)
@@ -31,9 +29,6 @@ CACHE_TTL_SECONDS = get_settings().MODEL_LIST_CACHE_SECONDS
 
 # Read once at import time; override via CLIMATECLAW_DEFAULT_MODEL.
 DEFAULT_MODEL = get_settings().DEFAULT_MODEL
-
-# Read once at import time; override via the CLIMATECLAW_DEFAULT_LOCAL_MODEL env variable.
-DEFAULT_LOCAL_MODEL = os.getenv("CLIMATECLAW_DEFAULT_LOCAL_MODEL") or "deepseek-v4.1"
 
 # (time fetched, models)
 _cache: tuple[float, list[str]] | None = None
@@ -83,15 +78,6 @@ async def default_chatbot(keyword: str | None = None) -> str:
     return models[0]
 
 
-def default_chatbot_local() -> str:
-    """
-    Default local chatbot.
-
-    Set from ``CLIMATECLAW_DEFAULT_LOCAL_MODEL`` at import time (see ``DEFAULT_LOCAL_MODEL``).
-    """
-    return DEFAULT_LOCAL_MODEL
-
-
 # ──────────────────────────────────────────────────────────────────────────────
 # Helper predicates
 # ──────────────────────────────────────────────────────────────────────────────
@@ -104,11 +90,11 @@ def model_is_reasoning(model: str) -> bool:
     return model.startswith(("o3", "o4", "gpt-5"))
 
 
-def model_is_gpt_5(model: str) -> bool:
+def model_is_gpt(model: str) -> bool:
     """
-    True for names starting with 'gpt-5'.
+    True for names starting with 'gpt-'.
     """
-    return model.startswith("gpt-5")
+    return model.startswith("gpt-")
 
 
 def model_is_local(model: str) -> bool:
@@ -145,7 +131,7 @@ def refresh_cache() -> None:
 __all__ = [
     "available_chatbots",
     "default_chatbot",
-    "model_is_gpt_5",
+    "model_is_gpt",
     "model_is_local",
     "model_is_reasoning",
     "model_supports_images",

@@ -65,7 +65,7 @@ async def run_tool_via_mcp(
         log.error(f"No MCP server found for tool={tool_name}")
         raise RuntimeError(f"No MCP server found for tool={tool_name}")
 
-    log.info(f"Executing tool call:\nname : {tool_name}   arguments : {args}")
+    log.info('Executing tool call "%s" with arguments: %s', tool_name, args)
     res = await mcp.call_tool(
         server_name,
         name=tool_name,
