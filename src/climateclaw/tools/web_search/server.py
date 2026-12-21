@@ -4,6 +4,7 @@ from typing import Any
 
 from fastmcp import FastMCP
 
+from climateclaw.core.available_chatbots import default_chatbot
 from climateclaw.core.logging_setup import configure_logging
 from climateclaw.services.streaming.litellm_client import acomplete, first_text
 from climateclaw.tools.active_requests import (
@@ -24,8 +25,6 @@ mcp.add_middleware(RequestIdMiddleware())
 HOST = os.getenv("CLIMATECLAW_MCP_HOST", "0.0.0.0")
 PORT = int(os.getenv("CLIMATECLAW_MCP_PORT", "8052"))
 PATH = os.getenv("CLIMATECLAW_MCP_PATH", "/mcp")  # standard path
-
-WEB_SEARCH_MODEL = os.getenv("CLIMATECLAW_DEFAULT_LOCAL_MODEL", "deepseek-v4.1")
 
 LITELLM_WEB_SEARCH_TOOL: dict[str, Any] = {
     "type": "function",
@@ -141,7 +140,7 @@ async def web_search(query: str) -> GenericToolResult:
 
             call = asyncio.create_task(
                 acomplete(
-                    model=WEB_SEARCH_MODEL,
+                    model=await default_chatbot(),
                     messages=msg_payload,
                     stream=False,
                     extra_params=request_params,
