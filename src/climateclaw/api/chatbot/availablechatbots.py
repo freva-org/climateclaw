@@ -1,4 +1,5 @@
 import httpx
+import openai
 from fastapi import APIRouter, HTTPException
 
 from climateclaw.core.available_chatbots import available_chatbots
@@ -30,7 +31,7 @@ async def available_chatbots_endpoint() -> list[str]:
     """
     try:
         chatbot_list = await available_chatbots()
-    except httpx.HTTPError as e:
+    except (httpx.HTTPError, openai.APIError) as e:
         raise HTTPException(
             status_code=502,
             detail=f"Could not get the available chatbots from LiteLLM: {e}",

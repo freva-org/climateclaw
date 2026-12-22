@@ -7,6 +7,8 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 from typing import Any
 
+from openai import AsyncStream
+
 from climateclaw.core.available_chatbots import model_is_local, model_supports_images
 from climateclaw.core.heartbeat import heartbeat_content
 from climateclaw.core.logging_setup import configure_logging
@@ -45,7 +47,6 @@ from climateclaw.services.streaming.tool_calls import (
     InvalidToolArguments,
     accumulate_tool_calls,
     code_variant_content,
-    finalize_tool_calls,
     get_tool_input_schema,
     normalize_tool_arguments,
     parse_tool_result,
@@ -98,8 +99,9 @@ async def stream_with_tools(
     Keep the model transcript across rounds so assistant text and tool calls
     from the same response stay together, independent of the streamed variants.
 
-    This orchestrator targets `/v1/chat/completions` and expects Chat Completions
-    stream chunks (`choices[].delta`). Responses API events are not supported.
+    This orchestrator targets `/v1/chat/completions` and expects typed OpenAI
+    `ChatCompletionChunk` chunks (`choices[0].delta`). Responses API events are
+    not supported.
     """
 
     log = logger or DEFAULT_LOGGER
@@ -126,7 +128,7 @@ async def stream_with_tools(
         yield hint
 
     # 1) First request
-    tool_agg: dict[str, Any] = {}
+    tool_calls_buffer: dict[int, dict[str, Any]] = {}
     tools = (
         await mcp.available_tools() if mcp and hasattr(mcp, "available_tools") else []
     )
@@ -150,9 +152,11 @@ async def stream_with_tools(
         async for hb in _yield_heartbeats_until(resp_task):
             yield hb
         resp = await resp_task
-    except asyncio.CancelledError:
+    except (asyncio.CancelledError, GeneratorExit):
         resp_task.cancel()
-        await asyncio.gather(resp_task, return_exceptions=True)
+        results = await asyncio.gather(resp_task, return_exceptions=True)
+        if isinstance(results[0], AsyncStream):
+            await results[0].close()
         raise
 
     accumulated_asst_text: list[str] = []
@@ -161,65 +165,65 @@ async def stream_with_tools(
     if hasattr(resp, "__aiter__"):
         call_id = ""
         stream_iter = aiter(resp)
-        while True:
-            chunk_task = asyncio.create_task(anext(stream_iter))
+        chunk_task: asyncio.Task[Any] | None = None
+        try:
+            while True:
+                chunk_task = asyncio.create_task(anext(stream_iter))
 
-            try:
-                async for hb in _yield_heartbeats_until(chunk_task):
-                    yield hb
-                chunk = await chunk_task
-            except StopAsyncIteration:
-                break
-            except asyncio.CancelledError:
-                chunk_task.cancel()
-                await asyncio.gather(chunk_task, return_exceptions=True)
-                raise
+                try:
+                    async for hb in _yield_heartbeats_until(chunk_task):
+                        yield hb
+                    chunk = await chunk_task
+                except StopAsyncIteration:
+                    break
+                except asyncio.CancelledError:
+                    chunk_task.cancel()
+                    await asyncio.gather(chunk_task, return_exceptions=True)
+                    raise
 
-            if hint := stream_state.replay_gate.progress_hint_if_changed():
-                yield hint
+                if hint := stream_state.replay_gate.progress_hint_if_changed():
+                    yield hint
 
-            choice = (chunk.get("choices") or [{}])[0]
-            delta = choice.get("delta") or {}
+                # Chunks without choices (e.g. usage-only chunks) carry no delta.
+                if not chunk.choices:
+                    continue
+                choice = chunk.choices[0]
+                delta = choice.delta
 
-            # assistant text
-            piece = delta.get("content") or ""
-            if piece:
-                accumulated_asst_text.append(piece)
-                if assistant_text_started:
-                    yield SVAssistant(content=piece)
-                elif piece.strip():
-                    # Preserve leading whitespace without opening a blank chat bubble
-                    assistant_text_started = True
-                    yield SVAssistant(content="".join(accumulated_asst_text))
+                # assistant text
+                piece = delta.content or delta.refusal or ""
+                if piece:
+                    accumulated_asst_text.append(piece)
+                    if assistant_text_started:
+                        yield SVAssistant(content=piece)
+                    elif piece.strip():
+                        # Preserve leading whitespace without opening a blank chat bubble
+                        assistant_text_started = True
+                        yield SVAssistant(content="".join(accumulated_asst_text))
 
-            # tool call: stream code chunks live and accumulate deltas
-            tc_list = delta.get("tool_calls") or []
-            if tc_list:
-                accumulate_tool_calls({"choices": [{"delta": delta}]}, tool_agg)
-                by_index = tool_agg.get("by_index") or {}
-
+                # tool calls: stream code chunks live and accumulate deltas
+                tc_list = delta.tool_calls or []
+                accumulate_tool_calls(tc_list, tool_calls_buffer)
                 for tc in tc_list:
-                    idx = tc.get("index")
-                    aggregated_tc = by_index.get(idx, {})
-
-                    fn = tc.get("function") or {}
-                    aggregated_fn = aggregated_tc.get("function") or {}
-
-                    tool_name = fn.get("name") or aggregated_fn.get("name")
-                    call_id = tc.get("id") or aggregated_tc.get("id") or call_id
-                    args_chunk = fn.get("arguments", "")
-
+                    agg_tc = tool_calls_buffer[tc.index]
+                    call_id = agg_tc["id"] or call_id
                     if (
-                        args_chunk
-                        and tool_name == "code_interpreter"
+                        tc.function
+                        and tc.function.arguments
+                        and (tc.function.name or agg_tc["function"]["name"])
+                        == "code_interpreter"
                         and not model_is_local(model)
                     ):
-                        # stream arguments chunk immediately
-                        yield SVCode(content=args_chunk, id=call_id)
+                        yield SVCode(content=tc.function.arguments, id=call_id)
 
-            #  end-of-message
-            if choice.get("finish_reason"):
-                break
+                if choice.finish_reason:
+                    break
+        finally:
+            if chunk_task is not None and not chunk_task.done():
+                chunk_task.cancel()
+                await asyncio.gather(chunk_task, return_exceptions=True)
+            if isinstance(resp, AsyncStream):
+                await resp.close()
     else:
         full_txt = first_text(resp) or ""
         for p in re.findall(r"\S+\s*", full_txt):
@@ -229,7 +233,11 @@ async def stream_with_tools(
                 yield SVAssistant(content=full_txt)
 
     # 2) Any tool calls?
-    tool_calls = finalize_tool_calls(tool_agg)
+    for idx, tc in tool_calls_buffer.items():
+        if not tc["id"]:
+            raise ValueError(f"Tool call at index {idx} is missing an ID.")
+
+    tool_calls = [tool_calls_buffer[idx] for idx in sorted(tool_calls_buffer)]
     log.debug(f"Finalized tool calls: {tool_calls}")
 
     assistant_text = "".join(accumulated_asst_text) if assistant_text_started else ""
@@ -253,10 +261,10 @@ async def stream_with_tools(
     tool_results: list[OpenAIMessage] = []
     tool_follow_ups: list[OpenAIMessage] = []
     for tc in tool_calls:
-        function = tc.get("function") or {}
-        name = function.get("name", "")
         call_id = tc["id"]
-        raw_args_txt = function.get("arguments", "")
+        function = tc["function"]
+        name = function["name"]
+        raw_args_txt = function["arguments"]
 
         log.info(
             f"Received tool execution: name={name} raw_arguments={raw_args_txt}",

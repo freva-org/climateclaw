@@ -29,7 +29,7 @@ dependencies = [
     "httpx",
     "ipython",
     "langchain-community>=0.3.31",
-    "litellm>=1.76.2",
+    "openai>=2.0.0",
     "motor",
     "platformdirs",
     "python-dotenv",

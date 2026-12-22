@@ -34,6 +34,9 @@ Services that start:
 LiteLLM is not part of the production stack. The backend connects to an external
 LiteLLM proxy set by `CLIMATECLAW_LITE_LLM_ADDRESS`, authenticating with
 `CLIMATECLAW_LITE_LLM_API_KEY`; the containers must be able to reach it.
+The backend uses the OpenAI async SDK with the proxy's model IDs directly,
+since LiteLLM exposes an OpenAI-compatible interface.
+The address can be either the proxy root or its `/v1` base URL.
 
 Bind mounts expose `/work`, logs, threads, and shared `cache` to other Freva services.
 

@@ -1,11 +1,16 @@
 import asyncio
 import os
+from contextlib import asynccontextmanager
 from typing import Any
 
 from fastmcp import FastMCP
 
 from climateclaw.core.logging_setup import configure_logging
-from climateclaw.services.streaming.litellm_client import acomplete, first_text
+from climateclaw.services.streaming.litellm_client import (
+    acomplete,
+    close_client,
+    first_text,
+)
 from climateclaw.tools.active_requests import (
     ACTIVE_REQUESTS,
     RequestCancelled,
@@ -17,7 +22,16 @@ from climateclaw.tools.models import GenericToolResult
 
 logger = configure_logging(__name__)
 
-mcp = FastMCP("web-search-server")
+
+@asynccontextmanager
+async def lifespan(server: FastMCP):
+    try:
+        yield
+    finally:
+        await close_client()
+
+
+mcp = FastMCP("web-search-server", lifespan=lifespan)
 mcp.add_middleware(RequestIdMiddleware())
 
 # ── Config ───────────────────────────────────────────────────────────────────

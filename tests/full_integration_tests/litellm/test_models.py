@@ -35,13 +35,18 @@ needs_litellm = pytest.mark.skipif(
 
 
 @pytest.fixture
-def litellm_at_test_url(monkeypatch):
+async def litellm_at_test_url(monkeypatch):
     """Send the client's requests to the proxy under test."""
-    monkeypatch.setattr(
-        litellm_client, "_api_url", lambda endpoint: f"{LITELLM_URL}/{endpoint}"
+    from openai import AsyncOpenAI
+
+    client = AsyncOpenAI(
+        base_url=f"{LITELLM_URL}/v1",
+        api_key=litellm_client.LITELLM_API_KEY or litellm_client.OPENAI_API_KEY,
     )
+    monkeypatch.setattr(litellm_client, "_client", client)
     available_chatbots.refresh_cache()
     yield
+    await client.close()
     available_chatbots.refresh_cache()
 
 
