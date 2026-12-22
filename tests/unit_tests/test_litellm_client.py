@@ -50,7 +50,12 @@ RESPONSE = {
 
 @pytest.fixture
 async def proxy(monkeypatch):
-    sdk = AsyncOpenAI(base_url=f"{PROXY}/v1", api_key="sk-test", max_retries=0)
+    sdk = AsyncOpenAI(
+        base_url=f"{PROXY}/v1",
+        api_key="sk-test",
+        max_retries=0,
+        http_client=httpx.AsyncClient(trust_env=False),
+    )
     monkeypatch.setattr(client, "_client", sdk)
     with respx.mock(assert_all_called=False) as router:
         yield router
@@ -82,6 +87,7 @@ async def test_chat_request_uses_sdk_and_forwards_parameters(proxy):
         )
     finally:
         reset_request_id(token)
+
     request = route.calls.last.request
     body = json.loads(request.content)
     assert request.headers["Authorization"] == "Bearer sk-test"
@@ -118,6 +124,7 @@ async def test_request_id_overrides_metadata_and_case_insensitive_headers(
         )
     finally:
         reset_request_id(token)
+
     assert route.calls.last.request.headers["x-request-id"] == "current"
     assert json.loads(route.calls.last.request.content)["metadata"] == {
         "source": "caller",
@@ -145,6 +152,7 @@ async def test_responses_request_and_stream(proxy):
         )
     finally:
         reset_request_id(token)
+
     body = json.loads(route.calls.last.request.content)
     assert route.calls.last.request.headers[client.REQUEST_ID_HEADER] == "response-req"
     assert body["metadata"] == {"request_id": "response-req"}

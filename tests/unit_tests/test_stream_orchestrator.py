@@ -111,7 +111,11 @@ async def test_openai_stream_is_closed(patch_registry, patch_thread_storage, exi
 
     patch_registry({"t-close": []})
     body = TrackedStream()
-    async with AsyncOpenAI(base_url="http://gateway/v1", api_key="key") as sdk:
+    async with AsyncOpenAI(
+        base_url="http://gateway/v1",
+        api_key="key",
+        http_client=httpx.AsyncClient(trust_env=False),
+    ) as sdk:
         with respx.mock:
             respx.post("http://gateway/v1/chat/completions").mock(
                 return_value=httpx.Response(
