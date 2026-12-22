@@ -214,7 +214,7 @@ services:
       - climateclaw
     hostname: freva-db
     container_name: freva-db
-    image: ghcr.io/freva-org/freva-mysql:9.3.0
+    image: ghcr.io/freva-org/freva-mysql:9.7.4
     environment:
       - ROOT_PW=T3st
       - HOST=localhost
