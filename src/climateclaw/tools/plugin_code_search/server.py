@@ -4,7 +4,6 @@ import json
 import os
 import re
 import textwrap
-from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from contextvars import ContextVar
 from pathlib import Path
@@ -67,7 +66,7 @@ USERNAME = "username"
 
 # ─── App ────────────────────────────────────────────────────────────────────
 @asynccontextmanager
-async def lifespan(server: FastMCP) -> AsyncIterator[None]:
+async def lifespan(server: FastMCP):
     try:
         yield
     finally:
