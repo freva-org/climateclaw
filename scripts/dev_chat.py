@@ -71,7 +71,6 @@ settings = get_settings()
 # CONFIG
 # ──────────────────────────────────────────────────────────────────────────────
 
-MODEL = default_chatbot()  # model to use
 USER_ID = "janedoe"
 
 PRINT_DEBUG = False  # Print non-Assistant stream variants (ServerHint, etc.)
@@ -144,6 +143,7 @@ async def _run_turn(
 
 
 async def main() -> None:
+    model = await default_chatbot()
     # Start with a fresh conversation
     if not THREAD_ID:
         thread_id = await new_thread_id()
@@ -156,12 +156,12 @@ async def main() -> None:
     Storage = await ThreadStorage.create()
     create_dir_at_cache(thread_id)
 
-    system_prompt = get_entire_prompt(MODEL)
+    system_prompt = get_entire_prompt(model)
 
     print("Interactive dev chat")
     print("────────────────────")
     print("Commands: /new → new thread, /id → show thread id, /exit → quit")
-    print(f"Model: {MODEL}")
+    print(f"Model: {model}")
     print(f"Thread: {thread_id}")
     print()
 
@@ -200,7 +200,7 @@ async def main() -> None:
         )
 
         t_chunks, t_chars = await _run_turn(
-            model=MODEL,
+            model=model,
             thread_id=thread_id,
             user_id=USER_ID,
             user_input=user_input,

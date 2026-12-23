@@ -160,6 +160,7 @@ async def _run_once(
                 thread_id=thread_id,
                 user_input=prompt,
                 system_prompt=system_prompt,
+                extra_params={"parallel_tool_calls": False},
                 storage=storage,
             ):
                 if isinstance(variant, SVToolCall):

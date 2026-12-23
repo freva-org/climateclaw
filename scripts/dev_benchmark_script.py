@@ -47,7 +47,6 @@ Headless dev/benchmark runner mirroring /chatbot/streamresponse behaviour. Headl
 # CONFIG
 # ──────────────────────────────────────────────────────────────────────────────
 
-MODEL = default_chatbot()  # model to benchmark
 USER_ID = "janedoe"
 PROMPT = "Hi, who are you?"
 
@@ -74,7 +73,7 @@ class RunResult:
     status: str
 
 
-async def _run_once(idx: int, sem: asyncio.Semaphore) -> RunResult:
+async def _run_once(idx: int, sem: asyncio.Semaphore, model: str) -> RunResult:
     async with sem:
         thread_id = await new_thread_id()
         read_history = False
@@ -91,7 +90,7 @@ async def _run_once(idx: int, sem: asyncio.Semaphore) -> RunResult:
             read_history=read_history,
         )
 
-        system_prompt = get_entire_prompt(MODEL)
+        system_prompt = get_entire_prompt(model)
 
         t0 = time.perf_counter()
         chunk_count = 0
@@ -101,7 +100,7 @@ async def _run_once(idx: int, sem: asyncio.Semaphore) -> RunResult:
 
         try:
             async for variant in run_stream(
-                model=MODEL,
+                model=model,
                 thread_id=thread_id,
                 user_input=PROMPT,
                 system_prompt=system_prompt,
@@ -143,8 +142,9 @@ async def _run_once(idx: int, sem: asyncio.Semaphore) -> RunResult:
 
 
 async def main() -> None:
+    model = await default_chatbot()
     sem = asyncio.Semaphore(CONCURRENCY)
-    tasks = [asyncio.create_task(_run_once(i, sem)) for i in range(RUNS)]
+    tasks = [asyncio.create_task(_run_once(i, sem, model)) for i in range(RUNS)]
     results = await asyncio.gather(*tasks)
 
     if PRINT_FINAL_SUMMARY and results:
@@ -158,7 +158,7 @@ async def main() -> None:
         total_chars = sum(r.chars for r in results)
 
         print("\n=== Summary ===")
-        print(f"model={MODEL} runs={RUNS} concurrency={CONCURRENCY}")
+        print(f"model={model} runs={RUNS} concurrency={CONCURRENCY}")
         print(f"success={len(ok)} errors={len(errs)}")
         print(
             f"avg_time={avg:.3f}s p50_time={p50:.3f}s fastest={fastest.duration_s:.3f}s slowest={slowest.duration_s:.3f}s"
