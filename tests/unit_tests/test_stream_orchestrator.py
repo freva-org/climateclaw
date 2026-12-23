@@ -108,6 +108,7 @@ async def collect_stream_with_code_tool(
         executed_arguments = kwargs["arguments_json"]
         return json.dumps({"structuredContent": {"stdout": "ok"}})
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(
         stream_orchestrator,
         "run_tool_via_mcp",
@@ -120,7 +121,6 @@ async def collect_stream_with_code_tool(
             model=model,
             thread_id=thread_id,
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,
@@ -132,7 +132,7 @@ async def collect_stream_with_code_tool(
 
 @pytest.mark.asyncio
 async def test_stream_with_tools_consumes_async_iterator_response(
-    patch_registry, patch_thread_storage
+    patch_registry, patch_thread_storage, monkeypatch
 ):
     patch_registry({"t-stream": []})
 
@@ -140,13 +140,14 @@ async def test_stream_with_tools_consumes_async_iterator_response(
         assert kwargs["stream"] is True
         return fake_assistant_stream()
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
+
     items = [
         item
         async for item in stream_with_tools(
             model="test-model",
             thread_id="t-stream",
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,
@@ -288,6 +289,7 @@ async def test_stream_with_tools_rejects_malformed_code_arguments_without_mcp_ca
         tool_was_called = True
         return "{}"
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(
         stream_orchestrator,
         "run_tool_via_mcp",
@@ -300,7 +302,6 @@ async def test_stream_with_tools_rejects_malformed_code_arguments_without_mcp_ca
             model="gemma4:31b",
             thread_id=thread_id,
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,
@@ -413,6 +414,7 @@ async def test_stream_with_tools_handles_arguments_streamed_across_chunks(
         executed_arguments = kwargs["arguments_json"]
         return json.dumps({"structuredContent": {"stdout": "ok"}})
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(stream_orchestrator, "run_tool_via_mcp", fake_run_tool_via_mcp)
 
     items = [
@@ -421,7 +423,6 @@ async def test_stream_with_tools_handles_arguments_streamed_across_chunks(
             model="gpt-4.1",
             thread_id=thread_id,
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,
@@ -500,6 +501,7 @@ async def test_stream_with_tools_normalizes_wrapped_arguments_before_tool_execut
         executed_arguments = kwargs["arguments_json"]
         return json.dumps({"structuredContent": {"result": "ok"}})
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(
         stream_orchestrator,
         "run_tool_via_mcp",
@@ -512,7 +514,6 @@ async def test_stream_with_tools_normalizes_wrapped_arguments_before_tool_execut
             model="gemma4:31b",
             thread_id=thread_id,
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,
@@ -560,6 +561,7 @@ async def test_stream_with_tools_preserves_raw_invalid_non_code_tool_call(
         tool_was_called = True
         return "{}"
 
+    monkeypatch.setattr(stream_orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(
         stream_orchestrator,
         "run_tool_via_mcp",
@@ -572,7 +574,6 @@ async def test_stream_with_tools_preserves_raw_invalid_non_code_tool_call(
             model="gpt-5",
             thread_id=thread_id,
             messages=[],
-            acomplete_func=fake_acomplete,
             stream_state=StreamState(),
             storage=patch_thread_storage,
             store_thread=False,

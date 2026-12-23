@@ -158,13 +158,13 @@ async def test_code_interpreter_waits_for_replay_before_mcp_call(
             }
         )
 
+    monkeypatch.setattr(orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(orchestrator, "run_tool_via_mcp", fake_run_tool_via_mcp)
 
     stream = stream_with_tools(
         model="test-model",
         thread_id="t-code",
         messages=[],
-        acomplete_func=fake_acomplete,
         stream_state=StreamState(),
         storage=patch_thread_storage,
         store_thread=False,
@@ -195,7 +195,7 @@ async def test_code_interpreter_waits_for_replay_before_mcp_call(
 
 @pytest.mark.asyncio
 async def test_plain_answer_sends_replay_hints_without_blocking_answer(
-    patch_registry, patch_thread_storage
+    patch_registry, patch_thread_storage, monkeypatch
 ):
     release_replay, _ = set_replay_conversation(
         patch_registry, "t-plain", "code_interpreter"
@@ -204,11 +204,12 @@ async def test_plain_answer_sends_replay_hints_without_blocking_answer(
     async def fake_acomplete(**kwargs):
         return fake_plain_text_stream()
 
+    monkeypatch.setattr(orchestrator, "acomplete", fake_acomplete)
+
     stream = stream_with_tools(
         model="test-model",
         thread_id="t-plain",
         messages=[],
-        acomplete_func=fake_acomplete,
         stream_state=StreamState(),
         storage=patch_thread_storage,
         store_thread=False,
@@ -250,6 +251,7 @@ async def test_non_code_tool_does_not_wait_but_emits_done_when_replay_finishes(
         await replay_task
         return json.dumps({"structuredContent": {"result": "search result"}})
 
+    monkeypatch.setattr(orchestrator, "acomplete", fake_acomplete)
     monkeypatch.setattr(orchestrator, "run_tool_via_mcp", fake_run_tool_via_mcp)
     monkeypatch.setattr(orchestrator.asyncio, "sleep", fast_sleep)
 
@@ -257,7 +259,6 @@ async def test_non_code_tool_does_not_wait_but_emits_done_when_replay_finishes(
         model="test-model",
         thread_id="t-web",
         messages=[],
-        acomplete_func=fake_acomplete,
         stream_state=StreamState(),
         storage=patch_thread_storage,
         store_thread=False,

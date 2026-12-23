@@ -87,9 +87,9 @@ async def stream_with_tools(
     model: str,
     thread_id: str,
     messages: list[dict[str, Any]],  # system_prompt
-    acomplete_func=acomplete,
     stream_state: StreamState,
     storage: ThreadStorage,
+    extra_params: dict[str, Any] | None = None,
     store_thread: bool = True,
     logger=None,
 ) -> AsyncIterator[StreamVariant]:
@@ -133,17 +133,23 @@ async def stream_with_tools(
 
     if tools:
         resp_task = asyncio.create_task(
-            acomplete_func(
+            acomplete(
                 model=model,
                 messages=request_messages,
                 stream=True,
                 tools=tools,
                 tool_choice="auto",
+                extra_params=extra_params,
             )
         )
     else:
         resp_task = asyncio.create_task(
-            acomplete_func(model=model, messages=request_messages, stream=True)
+            acomplete(
+                model=model,
+                messages=request_messages,
+                extra_params=extra_params,
+                stream=True,
+            )
         )
 
     try:
@@ -516,6 +522,7 @@ async def run_stream(
     user_input: str,
     system_prompt: list[dict[str, Any]],
     storage: ThreadStorage,
+    extra_params: dict[str, Any] | None = None,
     store_thread: bool = True,
     logger=None,
 ) -> AsyncGenerator[StreamVariant, None]:
@@ -542,9 +549,9 @@ async def run_stream(
                 thread_id=thread_id,
                 messages=system_prompt,
                 model=model,
-                acomplete_func=acomplete,
                 stream_state=stream_state,
                 storage=storage,
+                extra_params=extra_params,
                 store_thread=store_thread,
                 logger=log,
             ):
